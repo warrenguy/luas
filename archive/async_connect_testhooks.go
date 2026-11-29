@@ -7,22 +7,6 @@ import (
 	"github.com/warrenguy/luas/aeron/conductor"
 )
 
-func (ac *AsyncConnect) pollAddControlResponseSubscription(
-	registrationID int64,
-) (*aeron.Subscription, bool, error) {
-	return ac.client.PollAddSubscription(registrationID)
-}
-
-func (ac *AsyncConnect) pollAddControlRequestPublication(
-	registrationID int64,
-) (ControlPublication, bool, error) {
-	return ac.client.PollAddExclusivePublication(registrationID)
-}
-
-func (ac *AsyncConnect) shouldRetryControlResponseSubscription() bool {
-	return false
-}
-
 // CorrelationIDForTest exposes the active connect correlation id during connect tests.
 func (ac *AsyncConnect) CorrelationIDForTest() int64 {
 	if ac == nil {

@@ -216,3 +216,9 @@ func newConductorUncheckedHook(
 		config,
 	), nil
 }
+
+func assertInvokeImageHandlerUnderWriteLock(savedDepth int32) {
+	if savedDepth <= 0 {
+		panic("conductor: invokeImageHandler called without resource write lock")
+	}
+}

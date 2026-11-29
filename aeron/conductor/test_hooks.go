@@ -33,12 +33,6 @@ func WriteMinimalLogFileForTest(tb testing.TB, path string) {
 	require.NoError(tb, os.WriteFile(path, buf, 0o644))
 }
 
-func assertInvokeImageHandlerUnderWriteLock(savedDepth int32) {
-	if savedDepth <= 0 {
-		panic("conductor: invokeImageHandler called without resource write lock")
-	}
-}
-
 // RegisterSubscriptionForTest is for cross-package tests behind the testhooks tag.
 //
 // conductor_test uses InsertSubscriptionForTest in export_test.go instead.

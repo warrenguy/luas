@@ -4,9 +4,11 @@ package client
 
 import (
 	"context"
+	"testing"
 
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/aeron/conductor"
+	"github.com/warrenguy/luas/internal/testhook"
 )
 
 func (ac *AsyncConnect) pollAddEgressSubscription(
@@ -142,4 +144,46 @@ func (ac *AsyncConnect) ConnectWireBufferForTest() []byte {
 // PollSendMessageForTest exercises pollSendMessage during connect tests.
 func (ac *AsyncConnect) PollSendMessageForTest() (*ConnectResult, error) {
 	return ac.pollSendMessage()
+}
+
+type asyncConnectEgressHooks struct {
+	pollAddEgressSubscription       func(*aeron.Client, int64) (*aeron.Subscription, bool, error)
+	egressSubscriptionRetryNotReady func() bool
+}
+
+var asyncConnectEgressHooksMap = testhook.NewRegistry[*AsyncConnect, *asyncConnectEgressHooks]()
+
+func setAsyncConnectEgressHooks(ac *AsyncConnect, hooks *asyncConnectEgressHooks) {
+	if hooks == nil {
+		asyncConnectEgressHooksMap.Delete(ac)
+		return
+	}
+	asyncConnectEgressHooksMap.Store(ac, hooks)
+}
+
+func asyncConnectEgressHooksFor(ac *AsyncConnect) *asyncConnectEgressHooks {
+	if ac == nil {
+		return nil
+	}
+	return asyncConnectEgressHooksMap.Load(ac)
+}
+
+// SetEgressHooksForTest overrides the egress subscription poll and the
+// retry-not-ready check for ac.
+func (ac *AsyncConnect) SetEgressHooksForTest(
+	tb testing.TB,
+	pollAddEgressSubscription func(*aeron.Client, int64) (*aeron.Subscription, bool, error),
+	egressSubscriptionRetryNotReady func() bool,
+) {
+	tb.Helper()
+
+	if ac == nil {
+		panic("cluster client: nil async connect")
+	}
+
+	setAsyncConnectEgressHooks(ac, &asyncConnectEgressHooks{
+		pollAddEgressSubscription:       pollAddEgressSubscription,
+		egressSubscriptionRetryNotReady: egressSubscriptionRetryNotReady,
+	})
+	tb.Cleanup(func() { setAsyncConnectEgressHooks(ac, nil) })
 }
