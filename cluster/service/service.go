@@ -4,7 +4,6 @@ import (
 	"iter"
 
 	"github.com/warrenguy/luas/aeron"
-	"github.com/warrenguy/luas/cluster/codecs"
 	"github.com/warrenguy/luas/cluster/codecs/clusterwire"
 )
 
@@ -47,7 +46,7 @@ type ClusteredService interface {
 	// before SessionClose runs.
 	//
 	// Behaviour: on the leader, session.Offer returns aeron.NotConnected.
-	SessionClose(session ClientSession, timestamp int64, reason clusterwire.CloseReason)
+	SessionClose(session ClientSession, timestamp int64, reason CloseReason)
 
 	// SessionMessage delivers one session message payload.
 	//
@@ -128,23 +127,23 @@ type LoadSnapshotHandler interface {
 }
 
 // RoleChangeHandler is the optional extension a service implements to
-// observe the role changes of its member. NewAgent detects the handler once
-// with a type assertion.
+// observe its member's role changes. NewAgent detects the handler once with
+// a type assertion.
 //
-// Behaviour: the agent calls RoleChange only when the value Role returns
-// changes. Role returns role during the call. A bind calls RoleChange with
+// Behaviour: the agent calls RoleChange only when [Cluster.Role] changes.
+// During the call, Cluster.Role returns role. A bind calls RoleChange with
 // the JoinLog role after the agent updates session egress for the join. An
-// unbind calls RoleChange with codecs.RoleFollower after the agent closes
-// every response publication. A fatal mark before either call skips that call.
-// Role stays unchanged. An unbind waits for a running snapshot take to end.
-// RoleChange does not run during a take.
+// unbind calls RoleChange with [RoleFollower] after the agent closes every
+// response publication. A fatal mark before either call skips that call.
+// Cluster.Role then keeps its value. An unbind waits for a running snapshot
+// take to end. RoleChange does not run during a take.
 //
 // The agent refuses module requests and session offers inside RoleChange.
 // See [ErrLifecycleRefused].
 //
 // Concurrency: methods run inside [Agent.DoWork].
 type RoleChangeHandler interface {
-	RoleChange(role codecs.Role)
+	RoleChange(role Role)
 }
 
 // BackgroundWorkHandler is the optional extension a service implements to
@@ -205,7 +204,7 @@ type Cluster interface {
 	LogPosition() int64
 	ClusterTime() int64
 	MemberID() int32
-	Role() codecs.Role
+	Role() Role
 
 	// ScheduleTimer requests one cluster timer for correlationID at deadline
 	// (cluster time, nanoseconds). A new request reschedules an existing timer for

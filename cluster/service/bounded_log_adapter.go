@@ -184,17 +184,15 @@ func (b *BoundedLogAdapter) Poll(boundPosition int64) int {
 	return b.image.BoundedControlledPoll(b.handler, limit, b.fragmentLimit)
 }
 
-// dispatch is the ControlledFragmentAssembler delegate. Receives whole
-// messages only (unfragmented frames, or assembled fragment trains).
+// dispatch is the ControlledFragmentAssembler delegate. It receives whole
+// messages only.
 //
 // Behaviour:
-//   - wrong schema or undecodable known template: sink failure action
-//     (normally ControlledAbort)
-//   - unknown template, or known cluster template not owned here:
-//     ControlledContinue
-//
-// The hot path parses the layout once. Failure classification re-reads the
-// header only when layout parse fails.
+//   - A bad header, a foreign schema id, or a known template that does not
+//     decode returns the sink failure action. An undefined close reason does
+//     not decode.
+//   - A template that the adapter does not dispatch returns
+//     ControlledContinue.
 func (b *BoundedLogAdapter) dispatch(
 	buffer atomicbuffer.AtomicBuffer,
 	offset int,
@@ -249,6 +247,10 @@ func (b *BoundedLogAdapter) dispatch(
 	case clusterwire.SessionCloseEventSbeTemplateID:
 		fields, decoded := codecs.SessionCloseEventFieldsFromLayout(frag, layout)
 		if !decoded {
+			return b.sink.handleDispatchFailure(ErrLogDispatchDecode)
+		}
+
+		if _, err := clusterwire.LookupCloseReason(int32(fields.CloseReason)); err != nil {
 			return b.sink.handleDispatchFailure(ErrLogDispatchDecode)
 		}
 		return b.sink.handleSessionClose(logPosition, fields)

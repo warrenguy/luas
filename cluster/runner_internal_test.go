@@ -247,13 +247,16 @@ func TestRunnerRunIdlesOncePerTick(t *testing.T) {
 
 func TestRunnerRunExitPaths(t *testing.T) {
 	memberEnd := &consensus.TerminationError{Cause: errors.New("boom")}
+	plannedEnd := &TerminationError{Cause: consensus.ErrClusterTerminated, Expected: true}
+
 	for _, tc := range []struct {
-		name        string
-		terminating bool
-		memberEnd   error
-		cancelled   bool
-		wantErr     error
-		wantTicks   int
+		name         string
+		terminating  bool
+		memberEnd    error
+		cancelled    bool
+		wantErr      error
+		wantExpected bool
+		wantTicks    int
 	}{
 		{
 			name:      "alreadyCancelledRunsNoTick",
@@ -272,6 +275,13 @@ func TestRunnerRunExitPaths(t *testing.T) {
 			memberEnd: memberEnd,
 			wantErr:   memberEnd,
 			wantTicks: 1,
+		},
+		{
+			name:         "plannedTerminationReadsExpected",
+			memberEnd:    plannedEnd,
+			wantErr:      consensus.ErrClusterTerminated,
+			wantExpected: true,
+			wantTicks:    1,
 		},
 		{
 			name:        "transportBeatsMember",
@@ -294,10 +304,19 @@ func TestRunnerRunExitPaths(t *testing.T) {
 
 			err := runner.Run(ctx)
 			require.ErrorIs(t, err, tc.wantErr)
-			if tc.wantErr == memberEnd {
-				require.Same(t, memberEnd, err, "Run returns the agent value unchanged")
+
+			memberWins := tc.memberEnd != nil && !tc.terminating
+			if memberWins {
+				require.Same(t, tc.memberEnd, err, "Run returns the agent value unchanged")
 				require.ErrorIs(t, err, consensus.ErrTerminated)
 			}
+
+			if tc.wantExpected {
+				var term *TerminationError
+				require.ErrorAs(t, err, &term)
+				require.True(t, term.Expected)
+			}
+
 			require.Equal(t, tc.wantTicks, transport.ticks)
 			require.Empty(t, idle.counts, "Run returns before Idle on every exit path")
 			require.Equal(t, 1, idle.resets, "Run always resets when it returns")
