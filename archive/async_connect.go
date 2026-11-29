@@ -347,7 +347,6 @@ func pollAsyncRegistration[T any](
 	regID *int64,
 	offer func() (int64, error),
 	poll func(int64) (T, bool, error),
-	onNotDone func(),
 	onDone func(T),
 ) error {
 	if *regID == conductor.NullCorrelationID {
@@ -356,18 +355,19 @@ func pollAsyncRegistration[T any](
 			return err
 		}
 		*regID = nextRegID
+
 		return nil
 	}
+
 	resource, done, err := poll(*regID)
 	if err != nil {
 		return err
 	}
+
 	if !done {
-		if onNotDone != nil {
-			onNotDone()
-		}
 		return nil
 	}
+
 	*regID = conductor.NullCorrelationID
 	onDone(resource)
 	return nil
@@ -382,12 +382,9 @@ func (ac *AsyncConnect) pollCreateControlResponseSubscription() (*ConnectResult,
 				ac.cfg.EffectiveControlResponseChannel(),
 			)
 		},
-		ac.pollAddControlResponseSubscription,
-		func() {
-			if ac.shouldRetryControlResponseSubscription() {
-				ac.cancelPendingRegistration(&ac.transport.responseRegID)
-			}
-		},
+		// Java retries this add on RESOURCE_TEMPORARILY_UNAVAILABLE. The
+		// transport does not report that code, so the add does not retry.
+		ac.client.PollAddSubscription,
 		func(sub *aeron.Subscription) {
 			if aeron.IsControlModeResponse(ac.cfg.effectiveControlResponseChannel) {
 				ac.cfg.effectiveControlRequestChannel = aeron.SetChannelParam(
@@ -396,6 +393,7 @@ func (ac *AsyncConnect) pollCreateControlResponseSubscription() (*ConnectResult,
 					strconv.FormatInt(sub.RegistrationID(), 10),
 				)
 			}
+
 			ac.transport.responseSubscription = sub
 			ac.transport.responsePoller = NewControlResponsePoller(
 				sub,
@@ -419,8 +417,9 @@ func (ac *AsyncConnect) pollCreateControlRequestPublication() (*ConnectResult, e
 				ac.cfg.EffectiveControlRequestChannel(),
 			)
 		},
-		ac.pollAddControlRequestPublication,
-		nil,
+		func(registrationID int64) (ControlPublication, bool, error) {
+			return ac.client.PollAddExclusivePublication(registrationID)
+		},
 		func(pub ControlPublication) {
 			ac.transport.requestPublication = pub
 			ac.state = ConnectStateAwaitPublicationConnected
