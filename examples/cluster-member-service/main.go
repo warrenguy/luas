@@ -21,9 +21,6 @@ import (
 
 	"github.com/warrenguy/luas/archive"
 	"github.com/warrenguy/luas/cluster"
-	"github.com/warrenguy/luas/cluster/codecs"
-	"github.com/warrenguy/luas/cluster/codecs/clusterwire"
-	"github.com/warrenguy/luas/cluster/consensus"
 	"github.com/warrenguy/luas/cluster/service"
 )
 
@@ -167,7 +164,7 @@ func closeWithLog(label string, closeFn func() error) {
 }
 
 func stopCode(err error) int {
-	var term *consensus.TerminationError
+	var term *cluster.TerminationError
 	if errors.As(err, &term) && term.Expected {
 		return 0
 	}
@@ -189,7 +186,7 @@ func (*echoService) Start(service.Cluster) error {
 
 func (*echoService) SessionOpen(service.ClientSession, int64) {}
 
-func (*echoService) SessionClose(service.ClientSession, int64, clusterwire.CloseReason) {}
+func (*echoService) SessionClose(service.ClientSession, int64, service.CloseReason) {}
 
 func (*echoService) SessionMessage(session service.ClientSession, _ int64, payload []byte) {
 	if session == nil {
@@ -217,7 +214,7 @@ func (*echoService) SessionMessage(session service.ClientSession, _ int64, paylo
 
 func (*echoService) TimerEvent(int64, int64) {}
 
-func (*echoService) RoleChange(role codecs.Role) {
+func (*echoService) RoleChange(role service.Role) {
 	log.Printf("cluster-member-service: role %s", role)
 }
 

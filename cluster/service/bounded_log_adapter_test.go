@@ -680,6 +680,19 @@ func TestBoundedLogAdapter_dispatch_ClusterActionRequest(t *testing.T) {
 	require.Equal(t, span, sink.lastLogPosition)
 }
 
+func TestBoundedLogAdapter_undefinedCloseReason_aborts(t *testing.T) {
+	a, image, sink := boundAdapter(t)
+	payload := encodeSessionClose(t, codecs.SessionCloseEventFields{
+		LeadershipTermID: 5,
+		ClusterSessionID: 6,
+		Timestamp:        7,
+		CloseReason:      clusterwire.CloseReason(3),
+	})
+	writeAndPollAbort(t, a, image, payload)
+	requireOneDispatchFail(t, sink, ErrLogDispatchDecode)
+	require.Equal(t, 0, sink.sessionCloses)
+}
+
 func TestBoundedLogAdapter_undecodableClusterAction_aborts(t *testing.T) {
 	a, image, sink := boundAdapter(t)
 	payload := encodeMessageHeader(

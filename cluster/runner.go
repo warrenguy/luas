@@ -26,6 +26,11 @@ import (
 // A closed client does not produce this sentinel.
 var ErrTransportTerminating = errors.New("cluster: transport client is terminating")
 
+// TerminationError is [consensus.TerminationError]. [Runner.Run] and
+// [Runner.RunWithServices] return it when the member terminates. Match it with
+// errors.As to read Expected.
+type TerminationError = consensus.TerminationError
+
 // transportInvoker is the transport half of one duty tick.
 type transportInvoker interface {
 	DoWork() int
@@ -145,8 +150,7 @@ type RunnerDeps struct {
 // Behaviour: [ConsensusModule.Close] does not stop [Runner.Run] or
 // [Runner.RunWithServices]. A closed transport client does not stop either
 // loop. [Runner.Run] then calls Idle(0) until the context ends. Each loop
-// returns [consensus.TerminationError] after one tick when the member ends
-// before Close.
+// returns [TerminationError] after one tick when the member ends before Close.
 //
 // Stop the duty cycle before closing the module. Do not reuse a Runner across a
 // close.
@@ -248,7 +252,7 @@ func (r *Runner) DoWork() int {
 //   - ctx.Err when ctx is done
 //   - [ErrTransportTerminating] when the transport client enters termination,
 //     even when the member terminates in the same tick
-//   - the agent's [consensus.TerminationError] when the member terminates.
+//   - the agent's [TerminationError] when the member terminates.
 //     A planned termination has cause [consensus.ErrClusterTerminated]. A
 //     service stop matches [consensus.ErrServiceStopped] under errors.Is.
 //
@@ -278,8 +282,8 @@ func (r *Runner) Run(ctx context.Context) error {
 //   - ctx.Err when ctx is done
 //   - [ErrTransportTerminating] when the transport client enters termination.
 //     The transport end wins over a member end in that tick.
-//   - the agent's [consensus.TerminationError], unchanged, when the member
-//     terminates. The member end wins over a service failure in that tick.
+//   - the agent's [TerminationError], unchanged, when the member terminates.
+//     The member end wins over a service failure in that tick.
 //   - "cluster: service %d: %w" when a service failure outlasts a 100ms wait
 //     while the member still runs. The lowest failing ServiceID wins. A tick
 //     with no failure resets the wait. IsTerminated alone does not stop the

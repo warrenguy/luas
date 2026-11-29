@@ -662,8 +662,9 @@ func (a *Agent) IsClosed() bool {
 }
 
 // Role returns the role adopted from the last bound JoinLog, or
-// [codecs.RoleFollower] after unbind or before the first bind.
-func (a *Agent) Role() codecs.Role {
+// [RoleFollower] after unbind or before the first bind. After a fatal mark,
+// the role does not change.
+func (a *Agent) Role() Role {
 	return a.role
 }
 
