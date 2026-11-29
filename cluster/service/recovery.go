@@ -303,7 +303,7 @@ func sendFailedStartAck(
 	idle := idlestrategy.NewDefaultBackoff()
 	for {
 		result := proxy.PublishServiceAck(fields)
-		if result > 0 || !aeron.IsOfferRetriable(result) || !time.Now().Before(deadline) {
+		if !result.IsRetriable() || !time.Now().Before(deadline) {
 			return
 		}
 		idle.Idle(pump())

@@ -33,7 +33,7 @@ func TestPublication_Offer_parallel(t *testing.T) {
 					errs[g] = fmt.Errorf("offer failed: %d", position)
 					return
 				}
-				positions[idx] = position
+				positions[idx] = int64(position)
 			}
 		})
 	}

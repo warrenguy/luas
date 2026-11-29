@@ -95,7 +95,7 @@ func TestClusterControlToggleWork(t *testing.T) {
 		t.Helper()
 		require.NotNil(t, l.agent.logPublisher.Publication())
 		require.NoError(t, l.pub.Close())
-		require.Equal(t, aeron.Closed, l.agent.logPublisher.Position())
+		require.Equal(t, int64(aeron.Closed), l.agent.logPublisher.Position())
 		require.Same(t, l.pub, l.agent.logPublisher.Publication())
 	}
 	inState := func(state ModuleState) setupFunc {

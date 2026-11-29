@@ -305,7 +305,7 @@ func offerSessionMessage(
 		client.IngressOfferConfig{
 			IdleStrategy: idlestrategy.NewSleeping(aeron.DefaultIdleSleepDuration),
 		},
-		func() int64 {
+		func() aeron.OfferResult {
 			set.Tick()
 			sendKeepAliveIfDue(session, &lastKeepalive)
 			return session.Offer(payload)
@@ -322,7 +322,7 @@ func offerSessionMessage(
 		)
 	}
 	require.Positive(t, pos)
-	return pos
+	return int64(pos)
 }
 
 // sendKeepAliveIfDue sends one keepalive when the last send is at least one

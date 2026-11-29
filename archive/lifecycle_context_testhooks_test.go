@@ -146,7 +146,7 @@ type cancelOnNthOfferPublication struct {
 	calls     int
 }
 
-func (p *cancelOnNthOfferPublication) Offer(buffer []byte) int64 {
+func (p *cancelOnNthOfferPublication) Offer(buffer []byte) aeron.OfferResult {
 	p.calls++
 	if p.calls >= p.threshold {
 		p.cancel()

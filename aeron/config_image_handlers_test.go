@@ -666,7 +666,7 @@ func testAvailableImageHandlerRunDuringClientWork(t *testing.T) {
 func testAvailableImageHandlerOfferWithRetry(t *testing.T) {
 	var (
 		pub      *Publication
-		position int64
+		position OfferResult
 		offerErr error
 	)
 	env := startAvailableImageHandlerCall(t, func(*handlerCallEnv) {

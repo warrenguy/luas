@@ -101,20 +101,21 @@ type IngressClaim struct {
 
 // NewAeronCluster constructs a session from a successful ConnectResult.
 //
-// Runs result.Config.Normalize().Validate() -- requires non-nil EgressHandler.
-// Rejects nil result, nil required handles, closed ingress/subscription handles,
-// or missing leader ingress publication. Transfers resource ownership from
-// ConnectResult into AeronCluster; after success the result's transport handles
-// are owned by the session -- do not Close them separately.
+// Runs result.Config.Normalize().Validate(), which requires a non-nil
+// EgressHandler. Rejects a nil result, nil required handles, closed ingress or
+// subscription handles, and a missing leader ingress publication.
+//
+// Ownership: moves the transport handles from ConnectResult into AeronCluster.
+// After success the session owns them. Do not Close them separately.
 func NewAeronCluster(result *ConnectResult) (*AeronCluster, error) {
 	if result == nil {
 		return nil, errors.New("cluster client: nil connect result")
 	}
 	if result.IngressPublication == nil {
-		return nil, errors.New("cluster client: ingress publication missing")
+		return nil, errIngressPublicationMissing
 	}
 	if result.EgressSubscription == nil {
-		return nil, errors.New("cluster client: egress subscription missing")
+		return nil, errEgressSubscriptionMissing
 	}
 	if result.Aeron == nil {
 		return nil, errors.New("cluster client: aeron client missing")

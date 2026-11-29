@@ -14,7 +14,7 @@ import (
 // Publication and ExclusivePublication.
 type claimingPublication interface {
 	TermBuffer(termIndex int) atomicbuffer.AtomicBuffer
-	TryClaim(length int) (termIndex, frameOffset int, position int64, err error)
+	TryClaim(length int) (termIndex, frameOffset int, result aeron.OfferResult, err error)
 	Commit(termIndex, frameOffset int) error
 }
 

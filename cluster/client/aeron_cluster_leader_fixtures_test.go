@@ -33,23 +33,23 @@ var multiMemberEndpointsAC = []byte("0=host-a:20110,1=host-c:20113")
 // result on offer paths so trackIngressPublicationResult can be exercised.
 type fixedOfferResultIngressPublication struct {
 	IngressPublication
-	offerResult int64
+	offerResult aeron.OfferResult
 }
 
-func (pub fixedOfferResultIngressPublication) Offer(buffer []byte) int64 {
+func (pub fixedOfferResultIngressPublication) Offer(buffer []byte) aeron.OfferResult {
 	return pub.offerResult
 }
 
 func (pub fixedOfferResultIngressPublication) OfferWithOffset(
 	buffer []byte,
 	offset, length int,
-) int64 {
+) aeron.OfferResult {
 	return pub.Offer(buffer)
 }
 
 func (pub fixedOfferResultIngressPublication) TryClaim(
 	length int,
-) (termIndex, frameOffset int, position int64, err error) {
+) (termIndex, frameOffset int, result aeron.OfferResult, err error) {
 	return 0, 0, pub.offerResult, nil
 }
 
@@ -118,11 +118,11 @@ func channelOnlyAwaitNewLeaderConnectionFixture(
 // After the scripted slice is consumed, the final entry repeats (clamp semantics).
 type sequentialOfferResultIngressPublication struct {
 	IngressPublication
-	results []int64
+	results []aeron.OfferResult
 	calls   int
 }
 
-func (p *sequentialOfferResultIngressPublication) Offer([]byte) int64 {
+func (p *sequentialOfferResultIngressPublication) Offer([]byte) aeron.OfferResult {
 	r := p.results[min(p.calls, len(p.results)-1)]
 	p.calls++
 	return r
@@ -132,14 +132,14 @@ func (p *sequentialOfferResultIngressPublication) Offer([]byte) int64 {
 func (p *sequentialOfferResultIngressPublication) OfferWithOffset(
 	buffer []byte,
 	offset, length int,
-) int64 {
+) aeron.OfferResult {
 	return p.Offer(buffer)
 }
 
 // newFixedOfferResultIngressPublication builds a stateless fixture (value receiver).
 func newFixedOfferResultIngressPublication(
 	t *testing.T,
-	offerResult int64,
+	offerResult aeron.OfferResult,
 ) fixedOfferResultIngressPublication {
 	t.Helper()
 
@@ -152,7 +152,7 @@ func newFixedOfferResultIngressPublication(
 // newSequentialOfferResultIngressPublication builds a stateful fixture (pointer receiver).
 func newSequentialOfferResultIngressPublication(
 	t *testing.T,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) *sequentialOfferResultIngressPublication {
 	t.Helper()
 
@@ -168,7 +168,7 @@ func newSequentialOfferResultIngressPublication(
 	}
 }
 
-func setLeaderFixedOfferResult(t *testing.T, leader *MemberIngress, offerResult int64) {
+func setLeaderFixedOfferResult(t *testing.T, leader *MemberIngress, offerResult aeron.OfferResult) {
 	t.Helper()
 
 	leader.Publication = newFixedOfferResultIngressPublication(t, offerResult)
@@ -176,7 +176,7 @@ func setLeaderFixedOfferResult(t *testing.T, leader *MemberIngress, offerResult 
 
 func channelOnlyAwaitWithSequentialOffers(
 	t *testing.T,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) (*AeronCluster, *sequentialOfferResultIngressPublication) {
 	t.Helper()
 
@@ -197,7 +197,7 @@ func installConnectResultIngress(result *ConnectResult, pub IngressPublication) 
 func withSequentialOfferResultIngress(
 	t *testing.T,
 	result *ConnectResult,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) *sequentialOfferResultIngressPublication {
 	t.Helper()
 
@@ -214,7 +214,11 @@ func requirePollLeaderRecoveryZeroWork(t *testing.T, ac *AeronCluster) {
 	require.Nil(t, ac.IngressPublication())
 }
 
-func withFixedOfferResultIngress(t *testing.T, result *ConnectResult, offerResult int64) {
+func withFixedOfferResultIngress(
+	t *testing.T,
+	result *ConnectResult,
+	offerResult aeron.OfferResult,
+) {
 	t.Helper()
 
 	installConnectResultIngress(result, newFixedOfferResultIngressPublication(t, offerResult))

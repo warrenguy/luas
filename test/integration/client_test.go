@@ -498,8 +498,7 @@ func TestClientDetectsDriverDeath(t *testing.T) {
 		client := harness.ConnectBackgroundClient(t, md, aeron.Config{
 			DriverTimeout: driverTimeout,
 			ErrorHandler: func(err error) {
-				var timeoutErr *aeron.DriverTimeoutError
-				if errors.As(err, &timeoutErr) {
+				if timeoutErr, ok := errors.AsType[*aeron.DriverTimeoutError](err); ok {
 					gotErr.CompareAndSwap(nil, timeoutErr)
 				}
 			},

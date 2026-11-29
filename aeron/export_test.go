@@ -179,7 +179,7 @@ func PublicationBuffersReadyForTest() conductor.PublicationBuffersReady {
 	return testPublicationBuffersReady()
 }
 
-func OfferRetryForTest(pub offerWithOffsetRetrySource, payload []byte) int64 {
+func OfferRetryForTest(pub offerWithOffsetRetrySource, payload []byte) OfferResult {
 	return OfferWithOffsetRetryForTest(pub, payload, 0, len(payload))
 }
 
@@ -334,7 +334,7 @@ func ReportFragmentedReservationsLappedForTest() []fragmentedWriteSlot {
 }
 
 type offerWithOffsetRetrySource interface {
-	OfferWithOffset(buffer []byte, offset, length int) int64
+	OfferWithOffset(buffer []byte, offset, length int) OfferResult
 }
 
 func offerWithOffsetRetry(
@@ -342,8 +342,8 @@ func offerWithOffsetRetry(
 	buffer []byte,
 	offset int,
 	length int,
-) int64 {
-	return RetryOnAdminActionForTest(func() int64 {
+) OfferResult {
+	return RetryOnAdminActionForTest(func() OfferResult {
 		return pub.OfferWithOffset(buffer, offset, length)
 	})
 }
@@ -353,36 +353,40 @@ func OfferWithOffsetRetryForTest(
 	buffer []byte,
 	offset int,
 	length int,
-) int64 {
+) OfferResult {
 	return offerWithOffsetRetry(pub, buffer, offset, length)
 }
 
 // RetryOnAdminActionForTest calls offer until it returns a code other than
 // AdminAction. offer does not escape, so a closure stays on the caller stack.
-func RetryOnAdminActionForTest(offer func() int64) int64 {
+func RetryOnAdminActionForTest(offer func() OfferResult) OfferResult {
 	for {
-		position := offer()
-		if position != AdminAction {
-			return position
+		result := offer()
+		if result != AdminAction {
+			return result
 		}
 	}
 }
 
 type tryClaimRetrySource interface {
-	TryClaim(length int) (termIndex, frameOffset int, position int64, err error)
+	TryClaim(length int) (termIndex, frameOffset int, result OfferResult, err error)
 }
 
 func tryClaimRetry(
 	pub tryClaimRetrySource,
 	length int,
-) (termIndex, frameOffset int, position int64, err error) {
+) (
+	termIndex, frameOffset int,
+	result OfferResult,
+	err error,
+) {
 	for {
-		termIndex, frameOffset, position, err = pub.TryClaim(length)
+		termIndex, frameOffset, result, err = pub.TryClaim(length)
 		if err != nil {
 			return 0, 0, 0, err
 		}
-		if position != AdminAction {
-			return termIndex, frameOffset, position, nil
+		if result != AdminAction {
+			return termIndex, frameOffset, result, nil
 		}
 	}
 }
@@ -390,7 +394,11 @@ func tryClaimRetry(
 func TryClaimRetryForTest(
 	pub tryClaimRetrySource,
 	length int,
-) (termIndex, frameOffset int, position int64, err error) {
+) (
+	termIndex, frameOffset int,
+	result OfferResult,
+	err error,
+) {
 	return tryClaimRetry(pub, length)
 }
 
@@ -604,7 +612,7 @@ func RotateExclusivePublicationForTest(ep *ExclusivePublication) {
 func (ep *ExclusivePublication) RotateAtTermEndForTest(
 	startOffset int,
 	reservedPosition int64,
-) int64 {
+) OfferResult {
 	return ep.rotateAtTermEnd(startOffset, reservedPosition)
 }
 
@@ -614,7 +622,7 @@ func (ep *ExclusivePublication) HandleEndOfLogForTest(
 	termID int32,
 	termOffset int,
 	reservedPosition int64,
-) int64 {
+) OfferResult {
 	return ep.handleEndOfLog(termBuf, termLength, termID, termOffset, reservedPosition)
 }
 
@@ -1629,7 +1637,7 @@ func OfferWithRetryObservedForTest(
 	pub PublicationOfferer,
 	payload []byte,
 	onRetriable OfferRetriableObserver,
-) (int64, error) {
+) (OfferResult, error) {
 	return offerWithRetryObserved(ctx, client, pub, payload, onRetriable)
 }
 

@@ -8,7 +8,10 @@ import (
 	"github.com/warrenguy/luas/internal/testutil"
 )
 
-var exclusivePubSink int64
+var (
+	exclusivePubSink      aeron.OfferResult
+	exclusivePubValueSink int64
+)
 
 func setupZeroAllocExclusivePublication() *aeron.ExclusivePublication {
 	ep := aeron.NewTestExclusivePublicationWithoutTBForRapid(
@@ -39,7 +42,7 @@ func TestExclusivePublication_Offer_ZeroAllocs(t *testing.T) {
 		{
 			name: "OfferWithReservedValue",
 			fn: func(ep *aeron.ExclusivePublication) {
-				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return ep.OfferWithReservedValue(
 						testOfferPayload[:],
 						0,
@@ -55,7 +58,7 @@ func TestExclusivePublication_Offer_ZeroAllocs(t *testing.T) {
 				// payload is a stack copy. The row fails if a part escapes.
 				payload := testOfferPayload
 				parts := [2][]byte{payload[:8], payload[8:]}
-				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return ep.OfferVector(parts[:], nil)
 				})
 			},
@@ -68,7 +71,7 @@ func TestExclusivePublication_Offer_ZeroAllocs(t *testing.T) {
 					testFragmentedOfferPayload[8:1400],
 					testFragmentedOfferPayload[1400:],
 				}
-				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				exclusivePubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return ep.OfferVector(parts[:], testReservedValueSupplier)
 				})
 			},
@@ -102,27 +105,27 @@ func TestExclusivePublication_Offer_ZeroAllocs(t *testing.T) {
 		{
 			name: "Position",
 			fn: func(ep *aeron.ExclusivePublication) {
-				exclusivePubSink = ep.Position()
+				exclusivePubValueSink = ep.Position()
 			},
 		},
 		{
 			name: "IsConnected",
 			fn: func(ep *aeron.ExclusivePublication) {
 				if ep.IsConnected() {
-					exclusivePubSink = 1
+					exclusivePubValueSink = 1
 				}
 			},
 		},
 		{
 			name: "PositionLimit",
 			fn: func(ep *aeron.ExclusivePublication) {
-				exclusivePubSink = ep.PositionLimit()
+				exclusivePubValueSink = ep.PositionLimit()
 			},
 		},
 		{
 			name: "AvailableWindow",
 			fn: func(ep *aeron.ExclusivePublication) {
-				exclusivePubSink = ep.AvailableWindow()
+				exclusivePubValueSink = ep.AvailableWindow()
 			},
 		},
 		{
@@ -132,7 +135,7 @@ func TestExclusivePublication_Offer_ZeroAllocs(t *testing.T) {
 				if err != nil {
 					panic(err)
 				}
-				exclusivePubSink = status
+				exclusivePubValueSink = status
 			},
 		},
 	}

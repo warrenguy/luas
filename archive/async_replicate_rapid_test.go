@@ -38,7 +38,7 @@ const (
 var (
 	asyncReplicateRapidRecordingIDs  = []int64{cnc.NullValue, 5, 6}
 	asyncReplicateRapidPositions     = []int64{NullPosition, 0, 4096, 8192}
-	asyncReplicateRapidOfferStatuses = []int64{0, aeron.BackPressured, aeron.NotConnected}
+	asyncReplicateRapidOfferStatuses = []aeron.OfferResult{0, aeron.BackPressured, aeron.NotConnected}
 	asyncReplicateRapidResponseCodes = []archivewire.ControlResponseCode{
 		archivewire.ControlResponseCode_OK,
 		archivewire.ControlResponseCode_ERROR,

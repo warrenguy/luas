@@ -29,7 +29,7 @@ const (
 	fakeSnapshotFirstRecordingID int64 = 31
 
 	// fakeOfferAccept scripts an accepted row offer.
-	fakeOfferAccept int64 = 1
+	fakeOfferAccept aeron.OfferResult = 1
 
 	testSnapshotChannel        = "aeron:ipc?alias=snapshot"
 	testSnapshotStreamID int32 = 107
@@ -102,7 +102,7 @@ type fakeSnapshotPublication struct {
 	// offerCodes scripts one result per Offer call. fakeOfferAccept accepts
 	// the row. Every other value returns as the offer code. An empty script
 	// accepts.
-	offerCodes []int64
+	offerCodes []aeron.OfferResult
 	closeErr   error
 
 	rows          [][]byte
@@ -110,7 +110,7 @@ type fakeSnapshotPublication struct {
 	closePosition int64
 }
 
-func (p *fakeSnapshotPublication) Offer(buffer []byte) int64 {
+func (p *fakeSnapshotPublication) Offer(buffer []byte) aeron.OfferResult {
 	if len(p.offerCodes) > 0 {
 		code := p.offerCodes[0]
 		p.offerCodes = p.offerCodes[1:]
@@ -120,7 +120,7 @@ func (p *fakeSnapshotPublication) Offer(buffer []byte) int64 {
 	}
 	p.rows = append(p.rows, bytes.Clone(buffer))
 	p.position += int64(len(buffer))
-	return p.position
+	return aeron.OfferResult(p.position)
 }
 
 func (p *fakeSnapshotPublication) Position() int64 { return p.position }
@@ -1171,7 +1171,7 @@ func TestSnapshotTake_markedFailureWhileWriting(t *testing.T) {
 
 	f := newTakeLeader(t, 1)
 	f.archive.pubScript = func(pub *fakeSnapshotPublication) {
-		pub.offerCodes = []int64{fakeOfferAccept, aeron.BackPressured}
+		pub.offerCodes = []aeron.OfferResult{fakeOfferAccept, aeron.BackPressured}
 	}
 	position := f.request(t, 100)
 	f.ack(t, position, 0, 77, 0)
@@ -1255,7 +1255,7 @@ func TestSnapshotTake_backPressureClears(t *testing.T) {
 
 	f := newTakeLeader(t, 1)
 	f.archive.pubScript = func(pub *fakeSnapshotPublication) {
-		pub.offerCodes = []int64{
+		pub.offerCodes = []aeron.OfferResult{
 			fakeOfferAccept,
 			aeron.BackPressured,
 			aeron.BackPressured,
@@ -1361,7 +1361,7 @@ func TestSnapshotTake_failures(t *testing.T) {
 			name: "terminal row offer",
 			script: func(f *fakeSnapshotArchive) {
 				f.pubScript = func(p *fakeSnapshotPublication) {
-					p.offerCodes = []int64{fakeOfferAccept, aeron.Closed}
+					p.offerCodes = []aeron.OfferResult{fakeOfferAccept, aeron.Closed}
 				}
 			},
 			want: errSnapshotWrite,
@@ -1371,7 +1371,7 @@ func TestSnapshotTake_failures(t *testing.T) {
 			stepNs: 200,
 			script: func(f *fakeSnapshotArchive) {
 				f.pubScript = func(p *fakeSnapshotPublication) {
-					p.offerCodes = slices.Repeat([]int64{aeron.BackPressured}, 32)
+					p.offerCodes = slices.Repeat([]aeron.OfferResult{aeron.BackPressured}, 32)
 				}
 			},
 			want: errSnapshotWrite,
@@ -1536,7 +1536,7 @@ func TestSnapshotTake_cancelAtPrepare(t *testing.T) {
 			state: takeWriting,
 			script: func(f *takeFixture) {
 				f.archive.pubScript = func(p *fakeSnapshotPublication) {
-					p.offerCodes = slices.Repeat([]int64{aeron.BackPressured}, 32)
+					p.offerCodes = slices.Repeat([]aeron.OfferResult{aeron.BackPressured}, 32)
 				}
 			},
 		},
@@ -1583,7 +1583,7 @@ func TestSnapshotTake_cancelAtFollowerJoin(t *testing.T) {
 	a := f.agent
 	f.commit.Store(position)
 	f.archive.pubScript = func(p *fakeSnapshotPublication) {
-		p.offerCodes = slices.Repeat([]int64{aeron.BackPressured}, 32)
+		p.offerCodes = slices.Repeat([]aeron.OfferResult{aeron.BackPressured}, 32)
 	}
 	a.queueSnapshotWait(position, 3, 9)
 	a.DoWork(100)

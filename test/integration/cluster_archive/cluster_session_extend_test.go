@@ -106,7 +106,7 @@ func (tr *sessionTraffic) pump(leader *cluster.ConsensusModule) {
 		tr.lastOffer = time.Now()
 	case pos == aeron.NotConnected || pos == aeron.Closed:
 		tr.stopped = true
-	case aeron.IsOfferRetriable(pos):
+	case pos.IsRetriable():
 		// Retriable offer. Re-offer on a later pump call.
 	default:
 		state := ""
@@ -118,7 +118,7 @@ func (tr *sessionTraffic) pump(leader *cluster.ConsensusModule) {
 			"session offer failed",
 			"code=%d (%s):\n%s",
 			pos,
-			aeron.PositionCodeName(pos),
+			pos.String(),
 			state,
 		)
 	}

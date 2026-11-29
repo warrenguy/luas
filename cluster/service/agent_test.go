@@ -561,7 +561,7 @@ type requestProbeResult struct {
 	scheduled bool
 	cancelled bool
 	closed    bool
-	offer     int64
+	offer     aeron.OfferResult
 }
 
 func (p *requestProbe) run(agent *Agent) {
@@ -1101,8 +1101,8 @@ func TestAgent_LifecycleCalls_refused(t *testing.T) {
 			if run.responsePub == nil {
 				require.Equal(t, MockedOffer, after.offer)
 			} else {
-				require.Greater(t, after.offer, responseSent)
-				require.Equal(t, run.responsePub.Position(), after.offer)
+				require.Greater(t, int64(after.offer), responseSent)
+				require.Equal(t, aeron.OfferResult(run.responsePub.Position()), after.offer)
 			}
 			require.Greater(t, run.proxyPub.Position(), proxySent)
 			require.Len(t, got, 4)

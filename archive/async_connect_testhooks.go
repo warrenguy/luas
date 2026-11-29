@@ -3,8 +3,6 @@
 package archive
 
 import (
-	"errors"
-
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/aeron/conductor"
 )
@@ -68,7 +66,7 @@ func (ac *AsyncConnect) ControlRequestRegIDForTest() int64 {
 
 func (ac *AsyncConnect) runPrepareForTest(fn func(*AsyncConnect) error) error {
 	if ac == nil {
-		return errors.New("archive: nil async connect")
+		return errNilAsyncConnect
 	}
 	return fn(ac)
 }

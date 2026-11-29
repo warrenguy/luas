@@ -85,7 +85,7 @@ func offerSnapshotPayload(publication *aeron.ExclusivePublication, payload []byt
 		switch {
 		case result > 0:
 			return nil
-		case !aeron.IsIngressRetriable(result):
+		case !result.IsBusy():
 			return fmt.Errorf("offer snapshot payload: code %d", result)
 		case time.Now().After(deadline):
 			return fmt.Errorf("offer snapshot payload: timed out, code %d", result)

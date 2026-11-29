@@ -264,7 +264,7 @@ func TestLogPublisher_appendFailurePaths(t *testing.T) {
 	tests := []struct {
 		name     string
 		setup    func(t *testing.T) *LogPublisher
-		wantCode int64
+		wantCode aeron.OfferResult
 	}{
 		{
 			name:     "nil receiver",

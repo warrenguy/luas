@@ -302,7 +302,7 @@ func (a *Agent) writeSnapshot(take *snapshotTake, nowNs int64) (bool, error) {
 			take.nextRow++
 			take.deadlineNs = nowNs + take.responseTimeoutNs
 			continue
-		case !aeron.IsOfferRetriable(result):
+		case !result.IsRetriable():
 			return false, fmt.Errorf("%w: row offer code %d", ErrSnapshotWrite, result)
 		case nowNs >= take.deadlineNs:
 			return false, fmt.Errorf("%w: row offer timed out", ErrSnapshotWrite)
@@ -361,7 +361,10 @@ func (a *Agent) awaitSnapshotStop(take *snapshotTake, nowNs int64) (bool, error)
 
 // offerSnapshotRow offers one row on publication through the test seam when
 // set.
-func (a *Agent) offerSnapshotRow(publication *aeron.ExclusivePublication, row []byte) int64 {
+func (a *Agent) offerSnapshotRow(
+	publication *aeron.ExclusivePublication,
+	row []byte,
+) aeron.OfferResult {
 	if a.snapshotRowOffer != nil {
 		return a.snapshotRowOffer(publication, row)
 	}

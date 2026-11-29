@@ -85,8 +85,8 @@ func TestPubSubIPCTwoClientsRoundtrip(t *testing.T) {
 	finishPubSubIPCTest(t, md, hadPubClientError, hadSubClientError)
 }
 
-// TestPubSubIPCFragmentedRoundtrip proves fragmented Offer, PollReassembled delivery,
-// and aligned position advance on live aeronmd.
+// TestPubSubIPCFragmentedRoundtrip asserts fragmented Offer, PollReassembled
+// delivery, and aligned position advance on live aeronmd.
 func TestPubSubIPCFragmentedRoundtrip(t *testing.T) {
 	md := harness.SharedParallel(t)
 	client, hadClientError := harness.ConnectIPCClient(t, md)
@@ -104,8 +104,9 @@ func TestPubSubIPCFragmentedRoundtrip(t *testing.T) {
 	pubPosBefore := pub.Position()
 	wantAdvance := int64(logbuffer.ComputeFragmentedFrameLength(len(payload), maxPayload))
 
-	result := harness.OfferWithRetry(t, pub, payload)
-	require.Equal(t, pubPosBefore+wantAdvance, result)
+	position, ok := harness.OfferWithRetry(t, pub, payload).Position()
+	require.True(t, ok)
+	require.Equal(t, pubPosBefore+wantAdvance, position)
 	client.DoWork()
 
 	received, fragments := harness.PollReassembled(t, client, sub, messageCount)
@@ -120,11 +121,10 @@ func TestPubSubIPCFragmentedRoundtrip(t *testing.T) {
 	finishPubSubIPCTest(t, md, hadClientError)
 }
 
-// TestPublicationTermRollover proves sustained IPC offers cross a term boundary
-// without permanent stall and deliver all payloads in order on live aeronmd.
-//
-// Ephemeral driver: RolloverDriverEnv() overrides IPC term length.
-// Shared TestMain driver uses defaults.
+// TestPublicationTermRollover asserts sustained IPC offers cross a term
+// boundary without a permanent stall and deliver all payloads in order on live
+// aeronmd. The test starts an ephemeral driver with the IPC term length from
+// RolloverDriverEnv(). The shared TestMain driver keeps the default.
 func TestPublicationTermRollover(t *testing.T) {
 	t.Parallel()
 	md := harness.StartWithConfig(t, harness.Config{Env: harness.RolloverDriverEnv()})
@@ -156,8 +156,11 @@ func TestPublicationTermRollover(t *testing.T) {
 			t, pub, payload,
 		)
 		sawBackpressureOrAdmin = sawBackpressureOrAdmin || sawTransient
-		require.Greater(t, result, prevPosition)
-		prevPosition = result
+
+		position, ok := result.Position()
+		require.True(t, ok)
+		require.Greater(t, position, prevPosition)
+		prevPosition = position
 		client.DoWork()
 		// Drain the subscriber during the burst so sustained BackPressured cannot stall
 		// offers on 64 KiB terms with a large message count.

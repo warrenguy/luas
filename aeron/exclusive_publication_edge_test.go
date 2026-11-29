@@ -339,7 +339,7 @@ func TestExclusivePublication_rotateAtTermEnd(t *testing.T) {
 
 		// The next offer writes to the new active partition at offset 0.
 		payload := []byte{1, 2, 3}
-		require.Equal(t, int64(termLength+64), ep.Offer(payload))
+		require.Equal(t, aeron.OfferResult(termLength+64), ep.Offer(payload))
 
 		nextTermBuf := aeron.ExclusivePublicationTermBufferForTest(ep, 1)
 		wantFrameLength := int32(len(payload) + logbuffer.DataHeaderLength)

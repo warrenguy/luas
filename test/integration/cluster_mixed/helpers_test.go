@@ -875,9 +875,11 @@ func induceSessionMessage(t *testing.T, f *mixedMemberFixture) {
 	}()
 
 	payload := []byte("luas-mixed-induce")
-	offerMixedIngress(t, f, aeronClient, session, hadClientError, "induction", func() int64 {
+	offer := func() aeron.OfferResult {
 		return session.Offer(payload)
-	})
+	}
+
+	offerMixedIngress(t, f, aeronClient, session, hadClientError, "induction", offer)
 }
 
 // offerMixedIngress runs the duty cycle and retries offer until it returns a
@@ -889,7 +891,7 @@ func offerMixedIngress(
 	session *client.AeronCluster,
 	hadClientError *atomic.Bool,
 	label string,
-	offer func() int64,
+	offer func() aeron.OfferResult,
 ) {
 	t.Helper()
 
@@ -901,7 +903,7 @@ func offerMixedIngress(
 		client.IngressOfferConfig{
 			IdleStrategy: idlestrategy.NewSleeping(aeron.DefaultIdleSleepDuration),
 		},
-		func() int64 {
+		func() aeron.OfferResult {
 			f.tick()
 			aeronClient.DoWork()
 			require.False(t, hadClientError.Load(), "transport error during %s offer", label)

@@ -19,7 +19,10 @@ func resetTermWithTimer(b *testing.B, reset func()) {
 // When the first attempt returns AdminAction, the whole spin and the successful
 // attempt that ends it are untimed; testing.B cannot exclude only the spin while
 // still timing that final attempt.
-func withAdminActionRetryExcludedFromTimer(b *testing.B, attempt func() int64) int64 {
+func withAdminActionRetryExcludedFromTimer(
+	b *testing.B,
+	attempt func() aeron.OfferResult,
+) aeron.OfferResult {
 	pos := attempt()
 	if pos == aeron.AdminAction {
 		b.StopTimer()
@@ -53,7 +56,7 @@ func OfferWithTermOverflowReset(
 	b *testing.B,
 	pub *aeron.Publication,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	return offerOnceWithOverflowReset(b, pub, payload, nil)
 }
 
@@ -66,7 +69,7 @@ func OfferEndToEndWithOverflowReset(
 	pub *aeron.Publication,
 	image *aeron.Image,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	return offerOnceWithOverflowReset(b, pub, payload, image)
 }
 
@@ -75,8 +78,10 @@ func offerRetryWithTermOverflowReset(
 	pub *aeron.Publication,
 	payload []byte,
 	rewindImage *aeron.Image,
-) int64 {
-	pos := withAdminActionRetryExcludedFromTimer(b, func() int64 { return pub.Offer(payload) })
+) aeron.OfferResult {
+	pos := withAdminActionRetryExcludedFromTimer(b, func() aeron.OfferResult {
+		return pub.Offer(payload)
+	})
 	if pos < 0 {
 		resetPublicationTermWithTimer(b, pub, rewindImage)
 	}
@@ -92,7 +97,7 @@ func OfferEndToEndRetryWithTermOverflowReset(
 	pub *aeron.Publication,
 	image *aeron.Image,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	return offerRetryWithTermOverflowReset(b, pub, payload, image)
 }
 
@@ -101,7 +106,7 @@ func offerOnceWithOverflowReset(
 	pub *aeron.Publication,
 	payload []byte,
 	rewindImage *aeron.Image,
-) int64 {
+) aeron.OfferResult {
 	pos := pub.Offer(payload)
 	if pos < 0 {
 		resetPublicationTermWithTimer(b, pub, rewindImage)
@@ -133,6 +138,6 @@ func OfferRetryWithTermOverflowReset(
 	b *testing.B,
 	pub *aeron.Publication,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	return offerRetryWithTermOverflowReset(b, pub, payload, nil)
 }

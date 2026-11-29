@@ -127,7 +127,7 @@ func BenchPollZeroAllocFrameBytes() int64 {
 }
 
 // OfferRetryForBench spins on AdminAction until Offer returns another value.
-func OfferRetryForBench(pub *Publication, payload []byte) int64 {
+func OfferRetryForBench(pub *Publication, payload []byte) OfferResult {
 	if pub == nil {
 		panic("aeron: bench publication is nil")
 	}

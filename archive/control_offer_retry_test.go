@@ -16,11 +16,11 @@ import (
 )
 
 type sequentialOfferResultControlPublication struct {
-	results []int64
+	results []aeron.OfferResult
 	calls   int
 }
 
-func (p *sequentialOfferResultControlPublication) Offer([]byte) int64 {
+func (p *sequentialOfferResultControlPublication) Offer([]byte) aeron.OfferResult {
 	if p.calls >= len(p.results) {
 		return p.results[len(p.results)-1]
 	}
@@ -31,7 +31,7 @@ func (p *sequentialOfferResultControlPublication) Offer([]byte) int64 {
 
 func newSequentialOfferResultControlPublication(
 	t *testing.T,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) *sequentialOfferResultControlPublication {
 	t.Helper()
 
@@ -46,7 +46,7 @@ func newSequentialOfferResultControlPublication(
 
 func controlOfferRetryHarnessWithSequentialOffers(
 	t *testing.T,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) (*aeron.AsyncConnectTestHarness, *sequentialOfferResultControlPublication) {
 	t.Helper()
 
@@ -93,7 +93,7 @@ func setupControlOfferRetryDoWorkRecorder(t *testing.T, client *aeron.Client) *i
 	return &count
 }
 
-func requireControlTerminal(tb requireTB, err error, wantStatus int64) {
+func requireControlTerminal(tb requireTB, err error, wantStatus aeron.OfferResult) {
 	tb.Helper()
 
 	var terminal *ControlTerminalError
@@ -101,7 +101,12 @@ func requireControlTerminal(tb requireTB, err error, wantStatus int64) {
 	require.Equal(tb, wantStatus, terminal.Status)
 }
 
-func requireControlTimeout(tb testing.TB, err error, wantStatus int64, wantTimeout time.Duration) {
+func requireControlTimeout(
+	tb testing.TB,
+	err error,
+	wantStatus aeron.OfferResult,
+	wantTimeout time.Duration,
+) {
 	tb.Helper()
 
 	var timeoutErr *ControlOfferTimeoutError
@@ -193,7 +198,7 @@ func TestControlOfferUntilPositive_backPressuredRetry(t *testing.T) {
 				harness.Client,
 				Config{}.Normalize(),
 				tc.cfg(idle),
-				func() int64 {
+				func() aeron.OfferResult {
 					return seqPub.Offer(nil)
 				},
 			)
@@ -214,10 +219,10 @@ func TestControlOfferUntilPositive_immediateSuccess(t *testing.T) {
 		harness.Client,
 		Config{}.Normalize(),
 		ControlOfferConfig{IdleStrategy: idle},
-		func() int64 { return seqPub.Offer(nil) },
+		func() aeron.OfferResult { return seqPub.Offer(nil) },
 	)
 	require.NoError(t, err)
-	require.Equal(t, int64(100), pos)
+	require.Equal(t, aeron.OfferResult(100), pos)
 	require.Equal(t, 1, seqPub.calls)
 	require.Equal(t, 1, *doWorkCount)
 	require.Zero(t, idle.totalIdleCalls)
@@ -238,7 +243,7 @@ func TestControlOfferUntilPositive_pollFnOnRetriable(t *testing.T) {
 				return 0
 			},
 		},
-		func() int64 { return seqPub.Offer(nil) },
+		func() aeron.OfferResult { return seqPub.Offer(nil) },
 	)
 	require.NoError(t, err)
 	require.Positive(t, pos)
@@ -254,7 +259,7 @@ func TestControlOfferUntilPositive_adminActionThenSuccess(t *testing.T) {
 		harness.Client,
 		Config{}.Normalize(),
 		ControlOfferConfig{IdleStrategy: idle},
-		func() int64 { return seqPub.Offer(nil) },
+		func() aeron.OfferResult { return seqPub.Offer(nil) },
 	)
 	require.NoError(t, err)
 	require.Positive(t, pos)
@@ -265,7 +270,7 @@ func TestControlOfferUntilPositive_adminActionThenSuccess(t *testing.T) {
 func TestControlOfferUntilPositive_terminalNoRetry(t *testing.T) {
 	tests := []struct {
 		name string
-		code int64
+		code aeron.OfferResult
 	}{
 		{name: "closed", code: aeron.Closed},
 		{name: "maxPositionExceeded", code: aeron.MaxPositionExceeded},
@@ -282,7 +287,7 @@ func TestControlOfferUntilPositive_terminalNoRetry(t *testing.T) {
 				harness.Client,
 				Config{}.Normalize(),
 				ControlOfferConfig{},
-				func() int64 { return seqPub.Offer(nil) },
+				func() aeron.OfferResult { return seqPub.Offer(nil) },
 			)
 			requireControlTerminal(t, err, tc.code)
 			require.Equal(t, 1, seqPub.calls)
@@ -299,7 +304,7 @@ func TestControlOfferUntilPositive_timeout(t *testing.T) {
 		harness, nowNs := controlOfferRetryHarnessWithNanoClock(t, 5_000_000_000)
 		doWorkCount := setupControlOfferRetryDoWorkRecorder(t, harness.Client)
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(int64(time.Millisecond))
 			return aeron.BackPressured
@@ -331,7 +336,7 @@ func TestControlOfferUntilPositive_timeout(t *testing.T) {
 		harness, nowNs := controlOfferRetryHarnessWithNanoClock(t, 5_000_000_000)
 		doWorkCount := setupControlOfferRetryDoWorkRecorder(t, harness.Client)
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(stepNs)
 			return aeron.BackPressured
@@ -367,18 +372,18 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 	tests := []struct {
 		name          string
 		attempts      int
-		results       []int64
+		results       []aeron.OfferResult
 		wantOffers    int
 		wantPollCalls int
 		wantIdleCalls int
 		wantDoWork    int
-		wantPosition  int64
+		wantPosition  aeron.OfferResult
 		wantAttempts  *ControlOfferAttemptsError
 		wantTimeout   bool
 	}{
 		{
 			name:          "backPressuredDefaultAttempts",
-			results:       []int64{aeron.BackPressured},
+			results:       []aeron.OfferResult{aeron.BackPressured},
 			wantOffers:    3,
 			wantPollCalls: 2,
 			wantIdleCalls: 2,
@@ -387,7 +392,7 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 		},
 		{
 			name:          "adminActionDefaultAttempts",
-			results:       []int64{aeron.AdminAction},
+			results:       []aeron.OfferResult{aeron.AdminAction},
 			wantOffers:    3,
 			wantPollCalls: 2,
 			wantIdleCalls: 2,
@@ -397,7 +402,7 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 		{
 			name:         "attemptsOne",
 			attempts:     1,
-			results:      []int64{aeron.BackPressured},
+			results:      []aeron.OfferResult{aeron.BackPressured},
 			wantOffers:   1,
 			wantDoWork:   1,
 			wantAttempts: &ControlOfferAttemptsError{Status: aeron.BackPressured, Attempts: 1},
@@ -405,14 +410,14 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 		{
 			name:         "attemptsNegative",
 			attempts:     -1,
-			results:      []int64{aeron.BackPressured},
+			results:      []aeron.OfferResult{aeron.BackPressured},
 			wantOffers:   1,
 			wantDoWork:   1,
 			wantAttempts: &ControlOfferAttemptsError{Status: aeron.BackPressured, Attempts: 1},
 		},
 		{
 			name:          "successOnLastAttempt",
-			results:       []int64{aeron.BackPressured, aeron.BackPressured, 100},
+			results:       []aeron.OfferResult{aeron.BackPressured, aeron.BackPressured, 100},
 			wantOffers:    3,
 			wantPollCalls: 2,
 			wantIdleCalls: 2,
@@ -422,7 +427,7 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 		{
 			name:          "deadlineBeforeAttempts",
 			attempts:      20,
-			results:       []int64{aeron.BackPressured},
+			results:       []aeron.OfferResult{aeron.BackPressured},
 			wantOffers:    10,
 			wantPollCalls: 10,
 			wantIdleCalls: 10,
@@ -432,7 +437,7 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 		{
 			name:          "attemptsTiesDeadline",
 			attempts:      10,
-			results:       []int64{aeron.BackPressured},
+			results:       []aeron.OfferResult{aeron.BackPressured},
 			wantOffers:    10,
 			wantPollCalls: 9,
 			wantIdleCalls: 9,
@@ -448,7 +453,7 @@ func TestControlOfferUntilPositive_attemptsExhausted(t *testing.T) {
 			idle := &recordingControlIdleStrategy{}
 			doWorkCount := setupControlOfferRetryDoWorkRecorder(t, harness.Client)
 			var offerCalls, pollCalls int
-			offerFn := func() int64 {
+			offerFn := func() aeron.OfferResult {
 				offerCalls++
 				nowNs.Add(int64(time.Millisecond))
 				return seqPub.Offer(nil)
@@ -495,7 +500,7 @@ func TestControlOfferUntilPositive_timeoutZeroUsesDefault(t *testing.T) {
 	harness, nowNs := controlOfferRetryHarnessWithNanoClock(t, 3_000_000_000)
 	step := DefaultControlOfferRetryTimeout.Nanoseconds() / 2
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		nowNs.Add(step)
 		return aeron.BackPressured
@@ -526,7 +531,7 @@ func TestControlOfferUntilPositive_expiredDeadlineAttemptsOnce(t *testing.T) {
 	}
 	harness := aeron.NewAsyncConnectTestHarness(t)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		return aeron.BackPressured
 	}
@@ -553,7 +558,7 @@ func TestControlOfferUntilPositive_cfgNanoClockOverride(t *testing.T) {
 	idle := &recordingControlIdleStrategy{}
 	harness := aeron.NewAsyncConnectTestHarness(t)
 	doWorkCount := setupControlOfferRetryDoWorkRecorder(t, harness.Client)
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		cfgNowNs.Add(int64(time.Millisecond))
 		return aeron.BackPressured
 	}
@@ -585,7 +590,7 @@ func TestControlOfferUntilPositive_sessionConfigFallback(t *testing.T) {
 	sessionIdle := &recordingControlIdleStrategy{}
 	stepNs := timeout.Nanoseconds() / 4
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		nowNs.Add(stepNs)
 		return aeron.BackPressured
@@ -615,7 +620,7 @@ func TestControlOfferUntilPositive_terminalAfterRetriableRetry(t *testing.T) {
 	const startNs int64 = 9_000_000_000
 	harness, nowNs := controlOfferRetryHarnessWithNanoClock(t, startNs)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		if offerCalls == 1 {
 			return aeron.BackPressured
@@ -644,7 +649,7 @@ func TestControlOfferUntilPositive_terminalAfterCancel(t *testing.T) {
 		harness.Client,
 		Config{}.Normalize(),
 		ControlOfferConfig{},
-		func() int64 {
+		func() aeron.OfferResult {
 			cancel()
 			return aeron.Closed
 		},
@@ -656,7 +661,7 @@ func TestControlOfferUntilPositive_terminalAfterCancel(t *testing.T) {
 func TestControlOfferUntilPositive_nilGuards(t *testing.T) {
 	harness := aeron.NewAsyncConnectTestHarness(t)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		return 0
 	}
@@ -664,7 +669,7 @@ func TestControlOfferUntilPositive_nilGuards(t *testing.T) {
 	tests := []struct {
 		name        string
 		aeronClient *aeron.Client
-		offerFn     func() int64
+		offerFn     func() aeron.OfferResult
 		wantErr     error
 	}{
 		{name: "nilAeronClient", aeronClient: nil, offerFn: offerFn, wantErr: errNilControlAeronClient},
@@ -701,7 +706,7 @@ func TestControlOfferUntilPositive_contextCanceled(t *testing.T) {
 			harness.Client,
 			Config{}.Normalize(),
 			ControlOfferConfig{IdleStrategy: idle},
-			func() int64 {
+			func() aeron.OfferResult {
 				offerCalls++
 				return 0
 			},
@@ -720,7 +725,7 @@ func TestControlOfferUntilPositive_contextCanceled(t *testing.T) {
 		t.Cleanup(cancel)
 
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(int64(time.Millisecond))
 			if offerCalls >= 2 {
@@ -760,7 +765,7 @@ func TestControlOfferUntilPositive_contextDeadline(t *testing.T) {
 			harness.Client,
 			Config{}.Normalize(),
 			ControlOfferConfig{IdleStrategy: idle},
-			func() int64 {
+			func() aeron.OfferResult {
 				offerCalls++
 				return aeron.BackPressured
 			},
@@ -784,7 +789,7 @@ func TestControlOfferUntilPositive_contextDeadline(t *testing.T) {
 			harness.Client,
 			Config{}.Normalize(),
 			ControlOfferConfig{},
-			func() int64 {
+			func() aeron.OfferResult {
 				offerCalls++
 
 				// The offer must wait for ctx.Done so ctx.Err() is set before the retry loop
@@ -814,7 +819,7 @@ func TestControlOfferUntilPositive_contextDeadline(t *testing.T) {
 		defer cancel()
 
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(stepNs)
 			return aeron.BackPressured
@@ -854,7 +859,7 @@ func TestClient_ControlOfferUntilPositive_nilSession(t *testing.T) {
 	pos, err := client.ControlOfferUntilPositive(
 		t.Context(),
 		ControlOfferConfig{},
-		func() int64 {
+		func() aeron.OfferResult {
 			offerCalls++
 			return 1
 		},
@@ -877,7 +882,7 @@ func TestClient_ControlOfferUntilPositive_emptyCfgUsesSessionIdle(t *testing.T) 
 	pos, err := archive.ControlOfferUntilPositive(
 		t.Context(),
 		ControlOfferConfig{},
-		func() int64 { return seqPub.Offer(nil) },
+		func() aeron.OfferResult { return seqPub.Offer(nil) },
 	)
 	require.NoError(t, err)
 	require.Positive(t, pos)
@@ -902,10 +907,10 @@ func TestClient_ControlOfferUntilPositive_withSessionPoll(t *testing.T) {
 	pos, err := archive.ControlOfferUntilPositive(
 		t.Context(),
 		ControlOfferConfig{PollFn: pollFn},
-		func() int64 { return seqPub.Offer(nil) },
+		func() aeron.OfferResult { return seqPub.Offer(nil) },
 	)
 	require.NoError(t, err)
-	require.Equal(t, int64(100), pos)
+	require.Equal(t, aeron.OfferResult(100), pos)
 	require.Equal(t, 1, pollCalls)
 }
 
@@ -922,7 +927,7 @@ func TestClient_ControlOfferUntilPositive_closedSession(t *testing.T) {
 		pos, err := archive.ControlOfferUntilPositive(
 			t.Context(),
 			ControlOfferConfig{},
-			func() int64 {
+			func() aeron.OfferResult {
 				offerCalls++
 				return 1
 			},
@@ -946,7 +951,7 @@ func TestClient_ControlOfferUntilPositive_closedSession(t *testing.T) {
 		pos, err := archive.ControlOfferUntilPositive(
 			t.Context(),
 			ControlOfferConfig{},
-			func() int64 { return seqPub.Offer(nil) },
+			func() aeron.OfferResult { return seqPub.Offer(nil) },
 		)
 		requireControlTerminal(t, err, aeron.Closed)
 		require.Zero(t, pos)
@@ -970,7 +975,7 @@ func TestControlOfferUntilPositive_transportFault(t *testing.T) {
 					return faultErr
 				},
 			},
-			func() int64 {
+			func() aeron.OfferResult {
 				offers++
 				return aeron.BackPressured
 			},
@@ -983,7 +988,7 @@ func TestControlOfferUntilPositive_transportFault(t *testing.T) {
 
 	for _, tc := range []struct {
 		name      string
-		offer     int64
+		offer     aeron.OfferResult
 		moveClock bool
 	}{
 		{name: "fault_after_back_pressure", offer: aeron.BackPressured},
@@ -1016,7 +1021,7 @@ func TestControlOfferUntilPositive_transportFault(t *testing.T) {
 						return nil
 					},
 				},
-				func() int64 {
+				func() aeron.OfferResult {
 					offers++
 					return tc.offer
 				},
@@ -1043,7 +1048,7 @@ func TestControlOfferUntilPositive_transportFault(t *testing.T) {
 					return faultErr
 				},
 			},
-			func() int64 {
+			func() aeron.OfferResult {
 				offers++
 				return aeron.BackPressured
 			},

@@ -929,7 +929,7 @@ func TestTrackCatchupCompletion_stopThenPublish(t *testing.T) {
 	// Leader advances past the follower-reported position. Stop is already
 	// latched. Publish retry must not re-check the position gate.
 	advanced := publisher.AppendMessage(7, 0, 0, []byte("advance"))
-	require.Greater(t, advanced, leaderPos)
+	require.Greater(t, int64(advanced), leaderPos)
 	eg.refuseStopCatchup = false
 	a.TrackCatchupCompletion(memberID, leaderPos, AppendPositionFlagNone)
 	require.Equal(t, []int64{sessionID}, control.singleStops) // no second stop

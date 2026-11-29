@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	benchOfferSink   int64
+	benchOfferSink   aeron.OfferResult
 	benchPayload64   = [64]byte{}
 	benchPayload1400 = [1400]byte{}
 	benchPayload4000 = [4000]byte{}
@@ -16,7 +16,7 @@ var (
 
 // benchOfferer is the offer surface benchOffer drives on either publication type.
 type benchOfferer interface {
-	OfferWithOffset(buffer []byte, offset, length int) int64
+	OfferWithOffset(buffer []byte, offset, length int) aeron.OfferResult
 }
 
 func benchOffer(b *testing.B, pub benchOfferer, payload []byte) {

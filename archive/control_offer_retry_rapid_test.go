@@ -15,7 +15,7 @@ import (
 	"github.com/warrenguy/luas/idlestrategy"
 )
 
-const offerFaultRapidPositive int64 = 1
+const offerFaultRapidPositive aeron.OfferResult = 1
 
 type offerFaultKind int
 
@@ -27,13 +27,13 @@ const (
 
 type offerFaultOutcome struct {
 	kind   offerFaultKind
-	status int64
+	status aeron.OfferResult
 	offers int
 	polls  int
 	checks int
 }
 
-func offerFaultPosition(seq []int64, index int) int64 {
+func offerFaultPosition(seq []aeron.OfferResult, index int) aeron.OfferResult {
 	if index < len(seq) {
 		return seq[index]
 	}
@@ -43,7 +43,7 @@ func offerFaultPosition(seq []int64, index int) int64 {
 // simulateOfferFault walks seq in controlOfferUntilPositive loop order. Each
 // offer follows one fault check. Each BackPressured offer adds a pacing check.
 // The fault fires at check number fireFrom.
-func simulateOfferFault(seq []int64, fireFrom int) offerFaultOutcome {
+func simulateOfferFault(seq []aeron.OfferResult, fireFrom int) offerFaultOutcome {
 	var out offerFaultOutcome
 
 	for {
@@ -62,7 +62,7 @@ func simulateOfferFault(seq []int64, fireFrom int) offerFaultOutcome {
 			return out
 		}
 
-		if !aeron.IsIngressRetriable(pos) {
+		if !pos.IsBusy() {
 			out.kind = offerFaultKindTerminal
 			out.status = pos
 			return out
@@ -83,7 +83,7 @@ func simulateOfferFault(seq []int64, fireFrom int) offerFaultOutcome {
 func TestControlOfferUntilPositive_faultOrder_rapid(t *testing.T) {
 	harness := aeron.NewAsyncConnectTestHarness(t)
 	faultErr := errors.New("transport fault")
-	results := []int64{
+	results := []aeron.OfferResult{
 		aeron.BackPressured,
 		aeron.AdminAction,
 		aeron.NotConnected,
@@ -121,7 +121,7 @@ func TestControlOfferUntilPositive_faultOrder_rapid(t *testing.T) {
 					return nil
 				},
 			},
-			func() int64 {
+			func() aeron.OfferResult {
 				result := offerFaultPosition(seq, offers)
 				offers++
 				return result

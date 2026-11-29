@@ -202,7 +202,7 @@ func (a *Agent) publishServiceTermination() int {
 		return 1
 	}
 
-	if aeron.IsOfferRetriable(pos) {
+	if pos.IsRetriable() {
 		return 0
 	}
 
@@ -211,7 +211,7 @@ func (a *Agent) publishServiceTermination() int {
 	return 0
 }
 
-func (a *Agent) markServicePublishFailure(code int64) {
+func (a *Agent) markServicePublishFailure(code aeron.OfferResult) {
 	if a.servicePublishFailure != nil {
 		return
 	}

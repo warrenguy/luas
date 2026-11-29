@@ -115,15 +115,15 @@ func (a *Agent) terminationDrainWork() int {
 	return work
 }
 
-func (a *Agent) countFailedTerminationSend(result int64) {
+func (a *Agent) countFailedTerminationSend(result aeron.OfferResult) {
 	a.terminationSendFailures++
 
-	if !aeron.IsOfferRetriable(result) || a.terminationSendFailures >= terminationSendAttempts {
+	if !result.IsRetriable() || a.terminationSendFailures >= terminationSendAttempts {
 		a.abandonTerminationDrain(result)
 	}
 }
 
-func (a *Agent) abandonTerminationDrain(result int64) {
+func (a *Agent) abandonTerminationDrain(result aeron.OfferResult) {
 	if a.terminationAckRequired {
 		a.handleError(fmt.Errorf("%w: %d", ErrTerminationAckPublish, result))
 	}

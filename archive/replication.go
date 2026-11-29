@@ -1,6 +1,10 @@
 package archive
 
-import "context"
+import (
+	"context"
+
+	"github.com/warrenguy/luas/aeron"
+)
 
 // Replicate offers a ReplicateRequest2. The call blocks until the archive
 // replies. The archive this client connects to replicates sourceRecordingID
@@ -80,7 +84,7 @@ func (ops archiveControlOps) replicate(
 	if err := params.validate(); err != nil {
 		return 0, err
 	}
-	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryReplicate(
 			ops.controlSessionID,
 			correlationID,
@@ -102,7 +106,7 @@ func (ops archiveControlOps) stopReplication(
 	ctx context.Context,
 	replicationID int64,
 ) (bool, error) {
-	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryStopReplication(
 			ops.controlSessionID,
 			correlationID,

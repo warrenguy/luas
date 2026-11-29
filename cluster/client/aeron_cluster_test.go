@@ -241,7 +241,7 @@ func TestAeronCluster_Offer_returnsNotConnectedWhenClosed(t *testing.T) {
 	tests := []struct {
 		name     string
 		setup    func(t *testing.T, ac *client.AeronCluster)
-		wantCode int64
+		wantCode aeron.OfferResult
 	}{
 		{
 			name: "cluster_closed",
@@ -414,7 +414,7 @@ func TestAeronCluster_TryClaim_invalidLengthReturnsError(t *testing.T) {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tc.wantErr)
 			}
-			require.Equal(t, int64(0), position)
+			require.Equal(t, aeron.OfferResult(0), position)
 			require.Zero(t, claim)
 		})
 	}

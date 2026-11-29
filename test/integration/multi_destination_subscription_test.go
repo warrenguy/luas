@@ -134,7 +134,7 @@ type payloadOfferer interface {
 		context.Context,
 		[]byte,
 		aeron.OfferRetriableObserver,
-	) (int64, error)
+	) (aeron.OfferResult, error)
 }
 
 // offerPayloads offers each payload with retry and drives the client duty cycle.

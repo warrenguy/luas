@@ -85,7 +85,7 @@ func offerAndAwaitListRecording(
 	pollFn func() int,
 	checks awaitChecks,
 	descriptorPoller *RecordingDescriptorPoller,
-	offerFn func() (int64, bool),
+	offerFn func() (aeron.OfferResult, bool),
 ) (codecs.RecordingDescriptorFields, error) {
 	if err := offerControlRequest(
 		ctx, aeronClient, cfg, pollFn, checks.transportFault, offerFn,

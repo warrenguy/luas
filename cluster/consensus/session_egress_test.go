@@ -664,7 +664,7 @@ func TestSessionEgress_OKTerminalRelease(t *testing.T) {
 	openPos := s.openedLogPosition
 	require.Positive(t, openPos)
 
-	// Closed publication: Offer returns Closed (terminal under IsOfferRetriable).
+	// Closed publication: Offer returns Closed, which is not retriable.
 	closed := aeron.NewTestPublicationForHooksWithConnected(t, true)
 	require.NoError(t, closed.Close())
 	s.egressPublication = closed

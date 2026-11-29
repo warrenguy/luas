@@ -144,14 +144,14 @@ func TestClusterModule_advancesCommitAcrossFollowers(t *testing.T) {
 	const commitBound = 60 * time.Second
 	requireAwait(t, set, "commit advance", commitBound, func(bound time.Duration) bool {
 		return set.TickUntil(bound, func() bool {
-			if leader.CommitPosition() < appendPos {
+			if leader.CommitPosition() < int64(appendPos) {
 				return false
 			}
 			for _, m := range set.Modules() {
 				if m.ThisMemberID() == leaderMemberID {
 					continue
 				}
-				if m.NotifiedCommitPosition() < appendPos {
+				if m.NotifiedCommitPosition() < int64(appendPos) {
 					return false
 				}
 			}
@@ -364,7 +364,7 @@ func TestClusterModule_rejoinsCommitAfterMemberRestart(t *testing.T) {
 			if !ret.ElectionComplete() || !ret.Agent().IsRecordingActive() {
 				return false
 			}
-			return membersReachCommit(set, postAppendPos)
+			return membersReachCommit(set, int64(postAppendPos))
 		})
 	})
 
@@ -767,11 +767,11 @@ func mustAppend(
 			"payload=%q code=%d (%s):\n%s",
 			payload,
 			pos,
-			aeron.PositionCodeName(pos),
+			pos.String(),
 			set.State(),
 		)
 	}
-	return pos
+	return int64(pos)
 }
 
 // tryAppend appends payload on the leader log and returns the offer result.
@@ -783,7 +783,7 @@ func tryAppend(
 	set *harness.ClusterMemberSet,
 	leader *cluster.ConsensusModule,
 	payload string,
-) int64 {
+) aeron.OfferResult {
 	t.Helper()
 
 	pos := leader.LogPublisher().AppendMessage(
@@ -792,14 +792,14 @@ func tryAppend(
 		time.Now().UnixNano(),
 		[]byte(payload),
 	)
-	if pos <= 0 && !aeron.IsOfferRetriable(pos) {
+	if pos <= 0 && !pos.IsRetriable() {
 		require.FailNow(
 			t,
 			"AppendMessage failed",
 			"payload=%q code=%d (%s):\n%s",
 			payload,
 			pos,
-			aeron.PositionCodeName(pos),
+			pos.String(),
 			set.State(),
 		)
 	}

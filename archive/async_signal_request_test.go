@@ -13,7 +13,7 @@ import (
 func TestControlOfferResult(t *testing.T) {
 	cases := []struct {
 		name         string
-		position     int64
+		position     aeron.OfferResult
 		accepted     bool
 		wantOffered  bool
 		wantTerminal bool

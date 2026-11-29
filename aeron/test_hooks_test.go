@@ -109,14 +109,14 @@ func TestWriteCommittedDataFrameForHooks_fragmentedBeginFlag(t *testing.T) {
 
 // testHookOfferClaim is the Offer+TryClaim surface shared by hook publication builders.
 type testHookOfferClaim interface {
-	Offer(buffer []byte) int64
-	TryClaim(length int) (termIndex, frameOffset int, position int64, err error)
+	Offer(buffer []byte) OfferResult
+	TryClaim(length int) (termIndex, frameOffset int, result OfferResult, err error)
 }
 
 var testHookLimitZeroRetriableCases = []struct {
 	name      string
 	connected bool
-	want      int64
+	want      OfferResult
 }{
 	{name: "limit 0 disconnected yields NotConnected", connected: false, want: NotConnected},
 	{name: "limit 0 connected yields BackPressured", connected: true, want: BackPressured},
@@ -125,7 +125,7 @@ var testHookLimitZeroRetriableCases = []struct {
 func requireTestHookLimitZeroRetriable(
 	t *testing.T,
 	offerer testHookOfferClaim,
-	want int64,
+	want OfferResult,
 ) {
 	t.Helper()
 

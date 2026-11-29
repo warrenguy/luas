@@ -21,8 +21,8 @@ type fakePublicationOfferer struct {
 	sessionID      int32
 	position       int64
 	connected      bool
-	results        []int64
-	exhausted      int64
+	results        []aeron.OfferResult
+	exhausted      aeron.OfferResult
 	call           int
 }
 
@@ -36,8 +36,8 @@ func (fake *fakePublicationOfferer) SessionID() int32 { return fake.sessionID }
 
 func (fake *fakePublicationOfferer) Position() int64 { return fake.position }
 
-func (fake *fakePublicationOfferer) Offer(_ []byte) int64 {
-	var result int64
+func (fake *fakePublicationOfferer) Offer(_ []byte) aeron.OfferResult {
+	var result aeron.OfferResult
 	switch {
 	case fake.call < len(fake.results):
 		result = fake.results[fake.call]
@@ -48,7 +48,7 @@ func (fake *fakePublicationOfferer) Offer(_ []byte) int64 {
 	}
 	fake.call++
 	if result > 0 {
-		fake.position = result
+		fake.position = int64(result)
 	}
 	return result
 }
@@ -71,7 +71,7 @@ func offerRetryTestPub(mutate func(*fakePublicationOfferer)) *fakePublicationOff
 	return pub
 }
 
-func requireOfferTerminalStatus(tb testing.TB, err error, want int64) {
+func requireOfferTerminalStatus(tb testing.TB, err error, want aeron.OfferResult) {
 	tb.Helper()
 
 	var terminal *aeron.OfferTerminalError
@@ -79,7 +79,7 @@ func requireOfferTerminalStatus(tb testing.TB, err error, want int64) {
 	require.Equal(tb, want, terminal.Status)
 }
 
-func requireOfferStallStatus(tb testing.TB, err error, want int64) {
+func requireOfferStallStatus(tb testing.TB, err error, want aeron.OfferResult) {
 	tb.Helper()
 
 	var stallErr *aeron.OfferStallError
@@ -113,14 +113,14 @@ func TestOfferWithRetry_table(t *testing.T) {
 		name      string
 		pub       *fakePublicationOfferer
 		timeout   time.Duration
-		wantPos   int64
+		wantPos   aeron.OfferResult
 		wantCalls *int
 		checkErr  func(t *testing.T, err error)
 	}{
 		{
 			name: "successAfterBackpressure",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.BackPressured, 128}
+				pub.results = []aeron.OfferResult{aeron.BackPressured, 128}
 			}),
 			// Timeout covers one DefaultIdleSleepDuration after BackPressured.
 			timeout:   time.Second,
@@ -130,7 +130,7 @@ func TestOfferWithRetry_table(t *testing.T) {
 		{
 			name: "adminActionThenSuccess",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.AdminAction, 256}
+				pub.results = []aeron.OfferResult{aeron.AdminAction, 256}
 			}),
 			timeout:   time.Second,
 			wantPos:   256,
@@ -143,7 +143,7 @@ func TestOfferWithRetry_table(t *testing.T) {
 			// inside the retry loop.
 			name: "successAfterNotConnected",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.NotConnected, 128}
+				pub.results = []aeron.OfferResult{aeron.NotConnected, 128}
 			}),
 			// Timeout must exceed one DefaultIdleSleepDuration after NotConnected.
 			timeout:   time.Second,
@@ -153,7 +153,7 @@ func TestOfferWithRetry_table(t *testing.T) {
 		{
 			name: "terminalClosed",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.Closed}
+				pub.results = []aeron.OfferResult{aeron.Closed}
 			}),
 			timeout: time.Second,
 			checkErr: func(t *testing.T, err error) {
@@ -169,7 +169,7 @@ func TestOfferWithRetry_table(t *testing.T) {
 		{
 			name: "terminalMaxPositionExceeded",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.MaxPositionExceeded}
+				pub.results = []aeron.OfferResult{aeron.MaxPositionExceeded}
 			}),
 			timeout: time.Second,
 			checkErr: func(t *testing.T, err error) {
@@ -181,7 +181,7 @@ func TestOfferWithRetry_table(t *testing.T) {
 		{
 			name: "terminalUnsupportedMessageLength",
 			pub: offerRetryTestPub(func(pub *fakePublicationOfferer) {
-				pub.results = []int64{aeron.UnsupportedMessageLength}
+				pub.results = []aeron.OfferResult{aeron.UnsupportedMessageLength}
 			}),
 			timeout: time.Second,
 			checkErr: func(t *testing.T, err error) {
@@ -256,18 +256,18 @@ func TestOfferWithRetry_table(t *testing.T) {
 func TestOfferWithRetryObserved_retriableObserver(t *testing.T) {
 	client := aeron.NewClientForTest(nil, func() int64 { return 0 })
 	pub := offerRetryTestPub(func(pub *fakePublicationOfferer) {
-		pub.results = []int64{aeron.BackPressured, aeron.AdminAction, 512}
+		pub.results = []aeron.OfferResult{aeron.BackPressured, aeron.AdminAction, 512}
 	})
 
-	var observed []int64
+	var observed []aeron.OfferResult
 	pos, err := aeron.OfferWithRetryObservedForTest(
-		t.Context(), client, pub, []byte{0x01}, func(status int64) {
+		t.Context(), client, pub, []byte{0x01}, func(status aeron.OfferResult) {
 			observed = append(observed, status)
 		},
 	)
 	require.NoError(t, err)
-	require.Equal(t, int64(512), pos)
-	require.Equal(t, []int64{aeron.BackPressured, aeron.AdminAction}, observed)
+	require.Equal(t, aeron.OfferResult(512), pos)
+	require.Equal(t, []aeron.OfferResult{aeron.BackPressured, aeron.AdminAction}, observed)
 }
 
 func TestOfferWithRetry_contextCanceled(t *testing.T) {
@@ -298,7 +298,7 @@ func TestOfferWithRetry_contextCanceled(t *testing.T) {
 		t.Cleanup(cancel)
 
 		pos, err := aeron.OfferWithRetryObservedForTest(
-			cancelCtx, client, pub, []byte{0x01}, func(int64) {
+			cancelCtx, client, pub, []byte{0x01}, func(aeron.OfferResult) {
 				if pub.call >= 2 {
 					cancel()
 				}
@@ -355,7 +355,7 @@ type cancelOnOfferPublication struct {
 	cancel context.CancelFunc
 }
 
-func (pub *cancelOnOfferPublication) Offer(payload []byte) int64 {
+func (pub *cancelOnOfferPublication) Offer(payload []byte) aeron.OfferResult {
 	pub.cancel()
 	return pub.fakePublicationOfferer.Offer(payload)
 }

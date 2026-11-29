@@ -15,6 +15,11 @@ import (
 	"github.com/warrenguy/luas/internal/transportfault"
 )
 
+var (
+	errNilAsyncConnect              = errors.New("archive: nil async connect")
+	errAsyncConnectAlreadyCompleted = errors.New("archive: async connect already completed")
+)
+
 // ConnectState mirrors Java Client.AsyncConnect step values.
 type ConnectState int
 
@@ -216,13 +221,13 @@ func (ac *AsyncConnect) OwnsAeronClient() bool {
 // transport client lock.
 func (ac *AsyncConnect) Poll() (*ConnectResult, error) {
 	if ac == nil {
-		return nil, errors.New("archive: nil async connect")
+		return nil, errNilAsyncConnect
 	}
 	if ac.closed {
 		return nil, errors.New("archive: async connect closed")
 	}
 	if ac.state == ConnectStateDone {
-		return nil, errors.New("archive: async connect already completed")
+		return nil, errAsyncConnectAlreadyCompleted
 	}
 	if ac.transportFaultErr == nil {
 		ac.tickOwnedClient()
@@ -279,7 +284,7 @@ func (ac *AsyncConnect) pollState() (*ConnectResult, error) {
 	case ConnectStateConcludeConnect:
 		return ac.pollConcludeConnect()
 	case ConnectStateDone:
-		return nil, errors.New("archive: async connect already completed")
+		return nil, errAsyncConnectAlreadyCompleted
 	default:
 		return nil, fmt.Errorf("archive: invalid connect state %d", ac.state)
 	}

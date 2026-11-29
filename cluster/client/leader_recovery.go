@@ -113,27 +113,30 @@ func (ac *AeronCluster) recoveryLeaderIngressDisconnected() bool {
 	return pub != nil && pub.IsClosed()
 }
 
-// pollLeaderRecovery advances async ingress registration and sends the first
-// SessionKeepAlive on the new leader publication during AWAIT_NEW_LEADER_CONNECTION.
+// pollLeaderRecovery advances async ingress registration during
+// AWAIT_NEW_LEADER_CONNECTION. It sends the first SessionKeepAlive on the new
+// leader publication.
 //
 // Returns 0 (no PollEgress work) when:
-//   - session state is not AWAIT_NEW_LEADER_CONNECTION;
-//   - recoveryLeaderIngress lookup fails;
-//   - leader.connectedPublication() is nil (pub missing, closed, or not connected);
-//   - offerSessionKeepAlive returns a retriable code (BackPressured, AdminAction);
-//   - failIfIngressUnrecoverable reports an error and stateDeadlineNs has expired
-//     (pollStateChanges closes the session on the same PollEgress spin).
+//   - session state is not AWAIT_NEW_LEADER_CONNECTION
+//   - recoveryLeaderIngress lookup fails
+//   - leader.connectedPublication() is nil (pub missing, closed, or not
+//     connected)
+//   - offerSessionKeepAlive returns a busy code
+//   - failIfIngressUnrecoverable reports an error after stateDeadlineNs.
+//     pollStateChanges closes the session on the same PollEgress spin.
 //
-// Returns 1 (counts as PollEgress work) when:
-//   - failIfIngressUnrecoverable reports an error before the deadline and enters
-//     AWAIT_NEW_LEADER;
-//   - offerSessionKeepAlive returns a non-retriable code, including success (>0),
-//     Closed, and NotConnected (Closed/NotConnected do not alter state here).
+// Returns 1 (PollEgress work) when:
+//   - failIfIngressUnrecoverable reports an error before the deadline and
+//     enters AWAIT_NEW_LEADER
+//   - offerSessionKeepAlive returns a code that is not busy. Success (>0)
+//     counts. Closed and NotConnected count but do not change state here.
 //
-// Cross-spin callers must invoke client.DoWork before each PollEgress retry when
-// keep-alive returns retriable codes.
+// A caller that spins across calls must call client.DoWork before each
+// PollEgress retry after a busy code.
 //
-// Recovery bypasses app session guards; not public SendKeepAlive.
+// The recovery offer bypasses the app session guards that SendKeepAlive
+// applies.
 func (ac *AeronCluster) pollLeaderRecovery() int {
 	if ac.sessionState != SessionStateAwaitNewLeaderConnection {
 		return 0
@@ -161,7 +164,7 @@ func (ac *AeronCluster) pollLeaderRecovery() int {
 		ac.ingressPublication = pub
 		ac.refreshIngressSessionLimits(pub)
 	}
-	if aeron.IsIngressRetriable(pos) {
+	if pos.IsBusy() {
 		return 0
 	}
 	return 1

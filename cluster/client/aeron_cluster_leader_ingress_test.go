@@ -43,7 +43,7 @@ func TestAeronCluster_trackIngress_tryClaim_notConnected_entersAwaitNewLeader(t 
 
 	claim, position, err := ac.TryClaim(4)
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.NotConnected), position)
+	require.Equal(t, aeron.NotConnected, position)
 	require.Zero(t, claim)
 	requireIngressEntersAwaitNewLeaderWithDeadline(t, ac, ingress)
 }
@@ -75,7 +75,7 @@ func TestAeronCluster_trackIngress_tryClaim_closed_entersAwaitNewLeader(t *testi
 
 	claim, position, err := ac.TryClaim(4)
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), position)
+	require.Equal(t, aeron.Closed, position)
 	require.Zero(t, claim)
 	requireIngressEntersAwaitNewLeaderWithDeadline(t, ac, ingress)
 }
@@ -88,7 +88,7 @@ func TestAeronCluster_trackIngress_maxPositionExceeded_pendingClose(t *testing.T
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 
 	got := ac.Offer([]byte("payload"))
-	require.Equal(t, int64(aeron.MaxPositionExceeded), got)
+	require.Equal(t, aeron.MaxPositionExceeded, got)
 	require.Equal(t, SessionStatePendingClose, ac.SessionState())
 
 	require.Equal(t, 1, ac.PollEgress())
@@ -103,7 +103,7 @@ func TestAeronCluster_trackIngress_unsupportedMessageLength_staysConnected(t *te
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 
 	got := ac.Offer([]byte("payload"))
-	require.Equal(t, int64(aeron.UnsupportedMessageLength), got)
+	require.Equal(t, aeron.UnsupportedMessageLength, got)
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 }
 
@@ -113,7 +113,7 @@ func TestAeronCluster_trackIngress_scratchOverflow_staysConnected(t *testing.T) 
 	ac.ingressScratch = make([]byte, 1)
 
 	got := ac.Offer([]byte("payload"))
-	require.Equal(t, int64(aeron.UnsupportedMessageLength), got)
+	require.Equal(t, aeron.UnsupportedMessageLength, got)
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 }
 
@@ -138,7 +138,7 @@ func TestAeronCluster_TryClaim_negativeLengthBeforeSessionGuard(t *testing.T) {
 
 	claim, position, err := ac.TryClaim(-1)
 	require.EqualError(t, err, "cluster client: negative payload length -1")
-	require.Equal(t, int64(0), position)
+	require.Equal(t, aeron.OfferResult(0), position)
 	require.Zero(t, claim)
 	require.Equal(t, SessionStatePendingClose, ac.SessionState())
 }
@@ -155,7 +155,7 @@ func TestAeronCluster_CommitClaim_leaderMismatchAborts(t *testing.T) {
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.NotConnected), committed)
+	require.Equal(t, aeron.NotConnected, committed)
 
 	ac.ingressPublication = claimPub
 	_, position2, err := ac.TryClaim(4)
@@ -167,7 +167,7 @@ func TestAeronCluster_ingressGuards_blockBySessionState(t *testing.T) {
 	tests := []struct {
 		name      string
 		state     SessionState
-		wantOffer int64
+		wantOffer aeron.OfferResult
 	}{
 		{
 			name:      "await_new_leader",
@@ -224,7 +224,7 @@ func TestAeronCluster_CommitClaim_pendingClose_returnsClosed(t *testing.T) {
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), committed)
+	require.Equal(t, aeron.Closed, committed)
 }
 
 func TestAeronCluster_CommitClaim_closedIngress_entersAwaitNewLeader(t *testing.T) {
@@ -239,7 +239,7 @@ func TestAeronCluster_CommitClaim_closedIngress_entersAwaitNewLeader(t *testing.
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), committed)
+	require.Equal(t, aeron.Closed, committed)
 	requireIngressEntersAwaitNewLeaderWithDeadline(t, ac, pub)
 }
 
@@ -285,7 +285,7 @@ func TestAeronCluster_CommitClaim_staleClosedClaimAfterRecovery_staysConnected(t
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), committed)
+	require.Equal(t, aeron.Closed, committed)
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 	require.Same(t, newLeaderPub, ac.IngressPublication())
 	require.False(t, newLeaderPub.IsClosed())
@@ -298,7 +298,7 @@ func TestAeronCluster_CommitClaim_zeroClaim_noStateMutation(t *testing.T) {
 
 	committed, err := ac.CommitClaim(IngressClaim{}, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.NotConnected), committed)
+	require.Equal(t, aeron.NotConnected, committed)
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 	require.Same(t, pub, ac.IngressPublication())
 }
@@ -314,7 +314,7 @@ func TestAeronCluster_CommitClaim_closedSessionStateStable(t *testing.T) {
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), committed)
+	require.Equal(t, aeron.Closed, committed)
 	require.Equal(t, SessionStateConnected, ac.SessionState())
 }
 
@@ -376,7 +376,7 @@ func TestAeronCluster_CommitClaim_afterRecoveryReusedPub_notConnected(t *testing
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.NotConnected), committed)
+	require.Equal(t, aeron.NotConnected, committed)
 }
 
 func TestAeronCluster_CommitClaim_afterHandleNewLeader_reuse_notConnected(t *testing.T) {
@@ -398,7 +398,7 @@ func TestAeronCluster_CommitClaim_afterHandleNewLeader_reuse_notConnected(t *tes
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.NotConnected), committed)
+	require.Equal(t, aeron.NotConnected, committed)
 }
 
 func TestAeronCluster_CommitClaim_afterNewLeader_differentEndpoint_notConnected(t *testing.T) {
@@ -432,7 +432,7 @@ func TestAeronCluster_CommitClaim_afterNewLeader_differentEndpoint_notConnected(
 
 	committed, err := ac.CommitClaim(claim, []byte("data"))
 	require.NoError(t, err)
-	require.Equal(t, int64(aeron.Closed), committed)
+	require.Equal(t, aeron.Closed, committed)
 
 	require.Equal(t, regBefore, leader.RegistrationID)
 	require.Equal(t, pubBefore, leader.Publication)

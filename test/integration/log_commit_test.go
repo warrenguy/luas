@@ -157,8 +157,9 @@ func requireSessionAt(
 	require.Equal(t, timestamp, spy.sessions[i].timestamp)
 }
 
-// TestLogCommit_AppendMessageAndNLTRoundtrip proves LogPublisher SessionMessage
-// and NewLeadershipTermEvent roundtrip through LogAdapter on live exclusive IPC.
+// TestLogCommit_AppendMessageAndNLTRoundtrip asserts LogPublisher
+// SessionMessage and NewLeadershipTermEvent roundtrip through LogAdapter on
+// live exclusive IPC.
 func TestLogCommit_AppendMessageAndNLTRoundtrip(t *testing.T) {
 	md, client, hadClientError, pub, sub := connectExclusiveIPC(
 		t, harness.LogCommitAppendNLTStreamID,
@@ -179,7 +180,7 @@ func TestLogCommit_AppendMessageAndNLTRoundtrip(t *testing.T) {
 	pos0 := lp.Position()
 	appendPos := lp.AppendMessage(leadershipTermID, clusterSessionID, sessionTimestamp, payload)
 	require.Positive(t, appendPos)
-	require.Greater(t, appendPos, pos0)
+	require.Greater(t, int64(appendPos), pos0)
 
 	require.True(t, lp.AppendNewLeadershipTermEvent(
 		leadershipTermID,
@@ -192,7 +193,7 @@ func TestLogCommit_AppendMessageAndNLTRoundtrip(t *testing.T) {
 	))
 
 	endPos := lp.Position()
-	require.Greater(t, endPos, appendPos)
+	require.Greater(t, endPos, int64(appendPos))
 
 	waitLogAdapterPoll(t, client, hadClientError, adapter, endPos, spy, 1, 1)
 
@@ -214,7 +215,7 @@ func TestLogCommit_AppendMessageAndNLTRoundtrip(t *testing.T) {
 	finishPubSubIPCTest(t, md, hadClientError)
 }
 
-// TestLogCommit_BoundIsolationLive proves LogAdapter.Poll delivers only frames
+// TestLogCommit_BoundIsolationLive asserts LogAdapter.Poll delivers only frames
 // before the bound and rests at frame-boundary offer positions on live IPC.
 func TestLogCommit_BoundIsolationLive(t *testing.T) {
 	md, client, hadClientError, pub, sub := connectExclusiveIPC(
@@ -239,16 +240,16 @@ func TestLogCommit_BoundIsolationLive(t *testing.T) {
 	adapter, spy := bindRecordingLogAdapter(t, sub)
 
 	// Bound at first-frame end: second frame starts at mid (start >= bound).
-	waitLogAdapterPoll(t, client, hadClientError, adapter, mid, spy, 1, 0)
+	waitLogAdapterPoll(t, client, hadClientError, adapter, int64(mid), spy, 1, 0)
 	require.Len(t, spy.sessions, 1)
 	requireSessionAt(t, spy, 0, sessionID, timestamp1)
-	require.Equal(t, mid, adapter.Position())
+	require.Equal(t, int64(mid), adapter.Position())
 
 	// Second poll drains remaining frame.
-	waitLogAdapterPoll(t, client, hadClientError, adapter, end, spy, 2, 0)
+	waitLogAdapterPoll(t, client, hadClientError, adapter, int64(end), spy, 2, 0)
 	require.Len(t, spy.sessions, 2)
 	requireSessionAt(t, spy, 1, sessionID, timestamp2)
-	require.Equal(t, end, adapter.Position())
+	require.Equal(t, int64(end), adapter.Position())
 
 	finishPubSubIPCTest(t, md, hadClientError)
 }

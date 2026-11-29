@@ -25,7 +25,7 @@ func OfferExclusiveWithTermOverflowReset(
 	b *testing.B,
 	ep *aeron.ExclusivePublication,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	pos := ep.Offer(payload)
 	if pos <= 0 {
 		resetExclusivePublicationTermWithTimer(b, ep)
@@ -43,7 +43,7 @@ func TryClaimCommitExclusiveWithTermOverflowReset(
 	b *testing.B,
 	ep *aeron.ExclusivePublication,
 	payload []byte,
-) (int64, error) {
+) (aeron.OfferResult, error) {
 	termIndex, frameOffset, position, err := ep.TryClaim(len(payload))
 	if err == nil && position > 0 {
 		termBuf := ep.TermBuffer(termIndex)

@@ -1253,7 +1253,7 @@ func TestControlWork_StartAckStartErrorClosedMarksFailure(t *testing.T) {
 	failure := agent.ServiceFailure()
 	require.ErrorIs(t, failure, ErrAckPublish)
 	requireFailureReported(t, agent, got, ErrStart, startErr)
-	require.ErrorContains(t, failure, strconv.FormatInt(aeron.Closed, 10))
+	require.ErrorContains(t, failure, strconv.FormatInt(int64(aeron.Closed), 10))
 	require.Equal(t, int64(0), agent.NextAckID())
 	require.Equal(t, 1, agent.PendingCoordinationAcks())
 }

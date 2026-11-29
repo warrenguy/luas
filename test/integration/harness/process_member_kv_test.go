@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/cluster/service"
 	"github.com/warrenguy/luas/internal/linearizability"
 )
@@ -106,7 +107,7 @@ type recordingSession struct {
 	got [][]byte
 }
 
-func (s *recordingSession) Offer(payload []byte) int64 {
+func (s *recordingSession) Offer(payload []byte) aeron.OfferResult {
 	s.got = append(s.got, slices.Clone(payload))
 	return 1
 }

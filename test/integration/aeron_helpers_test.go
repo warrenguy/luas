@@ -122,7 +122,7 @@ func TestAeronHelpers_backgroundConductor(t *testing.T) {
 // helperPublication is a Publication or an ExclusivePublication.
 type helperPublication interface {
 	WaitUntilConnected(ctx context.Context) error
-	OfferWithRetry(ctx context.Context, payload []byte) (int64, error)
+	OfferWithRetry(ctx context.Context, payload []byte) (aeron.OfferResult, error)
 }
 
 // requireHelperRoundtrip sends payload from pub to sub. It never calls DoWork.

@@ -16,6 +16,13 @@ import (
 	"github.com/warrenguy/luas/internal/transportfault"
 )
 
+var (
+	errNilAsyncConnect              = errors.New("cluster client: nil async connect")
+	errAsyncConnectAlreadyCompleted = errors.New("cluster client: async connect already completed")
+	errIngressPublicationMissing    = errors.New("cluster client: ingress publication missing")
+	errEgressSubscriptionMissing    = errors.New("cluster client: egress subscription missing")
+)
+
 // ConnectState mirrors Java AsyncConnect.State step values.
 type ConnectState int32
 
@@ -192,13 +199,13 @@ func (ac *AsyncConnect) OwnsAeronClient() bool {
 // lock.
 func (ac *AsyncConnect) Poll() (*ConnectResult, error) {
 	if ac == nil {
-		return nil, errors.New("cluster client: nil async connect")
+		return nil, errNilAsyncConnect
 	}
 	if ac.closed {
 		return nil, errors.New("cluster client: async connect closed")
 	}
 	if ac.state == ConnectStateDone {
-		return nil, errors.New("cluster client: async connect already completed")
+		return nil, errAsyncConnectAlreadyCompleted
 	}
 	if ac.transportFaultErr == nil {
 		ac.tickOwnedClient()
@@ -253,7 +260,7 @@ func (ac *AsyncConnect) pollState() (*ConnectResult, error) {
 	case ConnectStateConcludeConnect:
 		return ac.pollConcludeConnect()
 	case ConnectStateDone:
-		return nil, errors.New("cluster client: async connect already completed")
+		return nil, errAsyncConnectAlreadyCompleted
 	default:
 		return nil, fmt.Errorf("cluster client: invalid connect state %d", ac.state)
 	}
@@ -435,7 +442,7 @@ func (ac *AsyncConnect) resolvedResponseChannel() (string, bool) {
 
 func (ac *AsyncConnect) pollAwaitPublicationConnected() (*ConnectResult, error) {
 	if ac.egressSubscription == nil {
-		return nil, errors.New("cluster client: egress subscription missing")
+		return nil, errEgressSubscriptionMissing
 	}
 	if _, ok := ac.resolvedResponseChannel(); ok {
 		if pub := ac.firstConnectedIngressPublication(); pub != nil {
@@ -456,7 +463,7 @@ func (ac *AsyncConnect) pollAwaitPublicationConnected() (*ConnectResult, error) 
 
 func (ac *AsyncConnect) pollSendMessage() (*ConnectResult, error) {
 	if ac.ingressPublication == nil {
-		return nil, errors.New("cluster client: ingress publication missing")
+		return nil, errIngressPublicationMissing
 	}
 	// No length pre-check. The publication returns UnsupportedMessageLength for
 	// an oversized wire.

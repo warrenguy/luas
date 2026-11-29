@@ -4,7 +4,6 @@ package client
 
 import (
 	"context"
-	"errors"
 
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/aeron/conductor"
@@ -109,7 +108,7 @@ func (ac *AsyncConnect) MemberIngressPublicationForTest(memberID int32) IngressP
 
 func (ac *AsyncConnect) runPrepareForTest(fn func(*AsyncConnect) error) error {
 	if ac == nil {
-		return errors.New("cluster client: nil async connect")
+		return errNilAsyncConnect
 	}
 	return fn(ac)
 }

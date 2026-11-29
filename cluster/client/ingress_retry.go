@@ -16,21 +16,23 @@ var (
 	errNilIngressOfferFn     = errors.New("cluster client: nil offer function")
 )
 
-// IngressTerminalError reports a non-retriable ingress offer result from a retry loop.
+// IngressTerminalError reports an ingress offer retry that stopped on a result
+// that is not busy.
 type IngressTerminalError struct {
-	Status int64
+	Status aeron.OfferResult
 }
 
 func (err *IngressTerminalError) Error() string {
 	return fmt.Sprintf(
 		"cluster client: ingress offer failed: status=%s",
-		aeron.PositionCodeName(err.Status),
+		err.Status.String(),
 	)
 }
 
-// IngressTimeoutError reports ingress retry deadline expiry after retriable codes.
+// IngressTimeoutError reports an ingress offer retry whose deadline passed
+// after busy codes.
 type IngressTimeoutError struct {
-	Status  int64
+	Status  aeron.OfferResult
 	Timeout time.Duration
 }
 
@@ -38,7 +40,7 @@ func (err *IngressTimeoutError) Error() string {
 	return fmt.Sprintf(
 		"cluster client: ingress offer timed out within %s: status=%s",
 		err.Timeout,
-		aeron.PositionCodeName(err.Status),
+		err.Status.String(),
 	)
 }
 
@@ -75,8 +77,8 @@ func ingressOfferUntilPositive(
 	ctx context.Context,
 	session *AeronCluster,
 	cfg IngressOfferConfig,
-	offerFn func() int64,
-) (int64, error) {
+	offerFn func() aeron.OfferResult,
+) (aeron.OfferResult, error) {
 	switch {
 	case session == nil:
 		return 0, errNilIngressSession
@@ -101,7 +103,7 @@ func ingressOfferUntilPositive(
 			recordIngressRetryDoWork()
 		}
 	}
-	var pos int64
+	var pos aeron.OfferResult
 	for {
 		if err := ctx.Err(); err != nil {
 			return 0, err
@@ -111,7 +113,7 @@ func ingressOfferUntilPositive(
 		if pos > 0 {
 			return pos, nil
 		}
-		if !aeron.IsIngressRetriable(pos) {
+		if !pos.IsBusy() {
 			return 0, aeron.PreferContextError(ctx, &IngressTerminalError{Status: pos})
 		}
 		session.PollEgress()
@@ -125,17 +127,17 @@ func ingressOfferUntilPositive(
 	}
 }
 
-// IngressOfferUntilPositive retries offerFn while aeron.IsIngressRetriable
-// accepts its result. It stops on success, timeout, or a terminal code.
+// IngressOfferUntilPositive retries offerFn while [aeron.OfferResult.IsBusy]
+// holds for its result. It stops on success, timeout, or a terminal code.
 //
 // Behaviour:
 //
 //   - Before each offerFn call, calls session.Aeron().DoWork() when the client
 //     has a conductor invoker.
-//   - After a retriable code, calls PollEgress. On BackPressured, calls DoWork
+//   - After a busy code, calls PollEgress. On BackPressured, calls DoWork
 //     again under the same condition, then calls cfg.IdleStrategy.Idle(0).
 //     AdminAction retries at once without pacing, as Publication offer does.
-//   - Stops on any non-retriable code. This includes a session-guard
+//   - Stops on any code that is not busy. This includes a session-guard
 //     NotConnected after PollEgress advances recovery or egress teardown.
 //   - offerFn must use app-guarded APIs (Offer, SendKeepAlive,
 //     SendSnapshotRequest). Do not wrap recovery-bypass paths such as
@@ -159,8 +161,8 @@ func ingressOfferUntilPositive(
 func (ac *AeronCluster) IngressOfferUntilPositive(
 	ctx context.Context,
 	cfg IngressOfferConfig,
-	offerFn func() int64,
-) (int64, error) {
+	offerFn func() aeron.OfferResult,
+) (aeron.OfferResult, error) {
 	if ac == nil {
 		return 0, errNilIngressSession
 	}
@@ -173,6 +175,6 @@ func (ac *AeronCluster) IngressOfferUntilPositive(
 func (ac *AeronCluster) SendKeepAliveUntilPositive(
 	ctx context.Context,
 	cfg IngressOfferConfig,
-) (int64, error) {
+) (aeron.OfferResult, error) {
 	return ac.IngressOfferUntilPositive(ctx, cfg, ac.SendKeepAlive)
 }

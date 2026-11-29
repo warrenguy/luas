@@ -67,7 +67,7 @@ func offerThenDecreaseExclusiveLimitBelowPosition(
 ) (position, decreasedLimit int64) {
 	tb.Helper()
 
-	position = ep.Offer([]byte{1, 2, 3, 4})
+	position = int64(ep.Offer([]byte{1, 2, 3, 4}))
 	require.Positive(tb, position)
 	decreasedLimit = position - 1
 	writeTestExclusivePublicationLimit(tb, reader, decreasedLimit)
@@ -77,8 +77,8 @@ func offerThenDecreaseExclusiveLimitBelowPosition(
 func requireRejectedExclusiveOfferLeavesTermClean(
 	tb fragmentTB,
 	ep *aeron.ExclusivePublication,
-	wantStatus int64,
-	offer func() int64,
+	wantStatus aeron.OfferResult,
+	offer func() aeron.OfferResult,
 ) {
 	tb.Helper()
 
@@ -165,8 +165,8 @@ func TestExclusivePublication_Offer_headerFields(t *testing.T) {
 	payload := []byte{0x01, 0x02, 0x03, 0x04}
 	frameLength := int32(len(payload) + logbuffer.DataHeaderLength)
 	alignedLength := logbuffer.AlignFrameLength(int(frameLength))
-	require.Equal(t, int64(alignedLength), ep.Offer(payload))
-	require.Equal(t, int64(2*alignedLength), ep.Offer(payload))
+	require.Equal(t, aeron.OfferResult(alignedLength), ep.Offer(payload))
+	require.Equal(t, aeron.OfferResult(2*alignedLength), ep.Offer(payload))
 
 	termIndex, termBuf := aeron.ExclusivePublicationActiveTermBufferForTest(ep)
 	rawTail, err := logbuffer.GetRawTail(ep.MetaDataBufferForTest(), termIndex)
@@ -193,7 +193,7 @@ func TestExclusivePublication_LimitCounter(t *testing.T) {
 		name          string
 		limit         int64
 		position      int64
-		want          int64
+		want          aeron.OfferResult
 		offerProceeds bool
 	}{
 		{
@@ -318,10 +318,14 @@ func TestExclusivePublication_ClosedGuard(t *testing.T) {
 	_, _, position, err := ep.TryClaim(8)
 	require.Equal(t, aeron.Closed, position)
 	require.NoError(t, err)
-	require.Equal(t, aeron.Closed, ep.Position())
-	require.Equal(t, aeron.Closed, ep.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), ep.Position())
+	require.Equal(t, int64(aeron.Closed), ep.PositionLimit())
 	require.False(t, ep.IsConnected())
-	require.Equal(t, aeron.Closed, ep.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), ep.AvailableWindow())
+
+	status, err := ep.ChannelStatus()
+	require.EqualError(t, err, "aeron: exclusive publication is closed")
+	require.Equal(t, aeron.ChannelEndpointStatusNoIDAllocated, status)
 }
 
 func TestExclusivePublication_MaxPositionExceeded_preReserve(t *testing.T) {
@@ -331,9 +335,14 @@ func TestExclusivePublication_MaxPositionExceeded_preReserve(t *testing.T) {
 		aeron.LogConfigNearMaxPositionForTest(aeron.DefaultTestExclusivePublicationLogConfig),
 		position,
 	)
-	requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.MaxPositionExceeded, func() int64 {
-		return ep.Offer([]byte{1, 2, 3, 4, 5, 6, 7, 8})
-	})
+	requireRejectedExclusiveOfferLeavesTermClean(
+		t,
+		ep,
+		aeron.MaxPositionExceeded,
+		func() aeron.OfferResult {
+			return ep.Offer([]byte{1, 2, 3, 4, 5, 6, 7, 8})
+		},
+	)
 }
 
 // Pre-reserve guard on the last term: position+alignedLength reaches maxPossiblePosition
@@ -345,9 +354,14 @@ func TestExclusivePublication_MaxPositionExceeded_preReserve_highLimitExactTermF
 		remaining,
 	)
 	ep := aeron.NewTestExclusivePublication(t, cfg, 1<<62)
-	requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.MaxPositionExceeded, func() int64 {
-		return ep.Offer([]byte{1})
-	})
+	requireRejectedExclusiveOfferLeavesTermClean(
+		t,
+		ep,
+		aeron.MaxPositionExceeded,
+		func() aeron.OfferResult {
+			return ep.Offer([]byte{1})
+		},
+	)
 }
 
 func TestNewExclusivePublicationFromReady_validation(t *testing.T) {
@@ -489,7 +503,7 @@ func TestExclusivePublication_TryClaim_backPressureStatuses(t *testing.T) {
 		limit     int64
 		position  int64
 		connected bool
-		want      int64
+		want      aeron.OfferResult
 	}{
 		{
 			name:      "under limit proceeds",
@@ -552,12 +566,12 @@ func TestExclusivePublication_Position_tracksOffer(t *testing.T) {
 
 	first := ep.Offer([]byte{1, 2, 3, 4})
 	require.Positive(t, first)
-	require.Equal(t, first, ep.Position())
+	require.Equal(t, int64(first), ep.Position())
 
 	second := ep.Offer([]byte{5, 6, 7, 8})
 	require.Positive(t, second)
 	require.Greater(t, second, first)
-	require.Equal(t, second, ep.Position())
+	require.Equal(t, int64(second), ep.Position())
 }
 
 func TestExclusivePublication_OfferWithOffset(t *testing.T) {
@@ -632,7 +646,8 @@ func TestExclusivePublication_OfferWithOffset_invalidBounds(t *testing.T) {
 
 	// An empty payload at the buffer end is in bounds. It commits a
 	// header-only frame.
-	require.Equal(t, int64(logbuffer.DataHeaderLength), ep.OfferWithOffset(buf, len(buf), 0))
+	want := aeron.OfferResult(logbuffer.DataHeaderLength)
+	require.Equal(t, want, ep.OfferWithOffset(buf, len(buf), 0))
 
 	_, termBuf := aeron.ExclusivePublicationActiveTermBufferForTest(ep)
 	require.Equal(t, int32(logbuffer.DataHeaderLength), logbuffer.FrameLengthVolatile(termBuf, 0))
@@ -670,7 +685,7 @@ func TestExclusivePublication_TryClaim_negativeLength(t *testing.T) {
 	termIndex, frameOffset, position, err := ep.TryClaim(-1)
 	require.Equal(t, 0, termIndex)
 	require.Equal(t, 0, frameOffset)
-	require.Equal(t, int64(0), position)
+	require.Equal(t, aeron.OfferResult(0), position)
 	require.EqualError(t, err, "aeron: invalid message length=-1")
 }
 
@@ -715,11 +730,16 @@ func TestExclusivePublication_TryClaim_maxPositionExceeded_preReserve(t *testing
 		aeron.LogConfigNearMaxPositionForTest(aeron.DefaultTestExclusivePublicationLogConfig),
 		position,
 	)
-	requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.MaxPositionExceeded, func() int64 {
-		_, _, got, err := ep.TryClaim(8)
-		require.NoError(t, err)
-		return got
-	})
+	requireRejectedExclusiveOfferLeavesTermClean(
+		t,
+		ep,
+		aeron.MaxPositionExceeded,
+		func() aeron.OfferResult {
+			_, _, got, err := ep.TryClaim(8)
+			require.NoError(t, err)
+			return got
+		},
+	)
 }
 
 func TestExclusivePublication_MaxPositionExceeded(t *testing.T) {
@@ -812,7 +832,7 @@ func TestExclusivePublication_AvailableWindow(t *testing.T) {
 
 	position := ep.Offer([]byte{1, 2, 3, 4})
 	require.Positive(t, position)
-	require.Equal(t, int64(1_000_000)-position, ep.AvailableWindow())
+	require.Equal(t, int64(1_000_000)-int64(position), ep.AvailableWindow())
 }
 
 func TestExclusivePublication_AvailableWindow_atLimit(t *testing.T) {
@@ -822,14 +842,14 @@ func TestExclusivePublication_AvailableWindow_atLimit(t *testing.T) {
 
 func TestExclusivePublication_limitCounterFailure_coldAccessorsReturnClosed(t *testing.T) {
 	ep := setupExclusiveWithLimitCounterFailure(t)
-	require.Equal(t, aeron.Closed, ep.AvailableWindow())
-	require.Equal(t, aeron.Closed, ep.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), ep.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), ep.PositionLimit())
 }
 
 func TestExclusivePublication_limitCounterValueFailure_hotPathUsesBoundSlot(t *testing.T) {
 	ep := setupExclusiveWithLimitCounterFailure(t)
-	require.Equal(t, aeron.Closed, ep.PositionLimit())
-	require.Equal(t, aeron.Closed, ep.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), ep.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), ep.AvailableWindow())
 	require.Positive(t, ep.Offer([]byte{1}))
 
 	_, _, position, err := ep.TryClaim(16)
@@ -866,9 +886,14 @@ func TestExclusivePublication_publicationLimitSlot_matchesCounterValueAfterBind(
 		ep, reader := setupExclusivePublicationWithLimitReader(t, 1_000_000)
 		position, decreasedLimit := offerThenDecreaseExclusiveLimitBelowPosition(t, ep, reader)
 
-		requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.BackPressured, func() int64 {
-			return ep.Offer([]byte{5, 6, 7, 8})
-		})
+		requireRejectedExclusiveOfferLeavesTermClean(
+			t,
+			ep,
+			aeron.BackPressured,
+			func() aeron.OfferResult {
+				return ep.Offer([]byte{5, 6, 7, 8})
+			},
+		)
 		require.Equal(t, decreasedLimit-position, ep.AvailableWindow())
 	})
 }

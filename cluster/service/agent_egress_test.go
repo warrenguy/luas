@@ -134,7 +134,7 @@ type termOfferService struct {
 	cluster Cluster
 	offerID int64
 	payload []byte
-	results []int64
+	results []aeron.OfferResult
 }
 
 func (s *termOfferService) Start(cluster Cluster) error {
@@ -295,7 +295,7 @@ func TestAgent_JoinEgress_rules(t *testing.T) {
 
 		// wantOffer is the Offer result of each session. Zero asserts a
 		// positive result.
-		wantOffer   int64
+		wantOffer   aeron.OfferResult
 		wantClosing bool
 	}{
 		{

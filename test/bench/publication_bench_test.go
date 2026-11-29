@@ -10,7 +10,7 @@ import (
 	"github.com/warrenguy/luas/test/bench/harness"
 )
 
-var publicationOfferSink int64
+var publicationOfferSink aeron.OfferResult
 
 func newPublicationImagePair() (*aeron.Publication, *aeron.Image) {
 	return aeron.NewInMemPublicationImagePairForBench(
@@ -23,7 +23,7 @@ type publicationOfferStep func(
 	b *testing.B,
 	pub *aeron.Publication,
 	payload []byte,
-) int64
+) aeron.OfferResult
 
 // Mirrors runExclusivePublicationOfferBench in exclusive_publication_bench_test.go;
 // keep both in sync when the offer runner contract changes.

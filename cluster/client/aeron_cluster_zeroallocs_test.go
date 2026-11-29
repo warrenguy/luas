@@ -14,14 +14,14 @@ import (
 const ingressAdminActionSpinTimeout = 2 * time.Second
 
 var (
-	aeronClusterZeroAllocSink int64
+	aeronClusterZeroAllocSink aeron.OfferResult
 	offerZeroAllocPayload     = []byte("zero-alloc-offer-payload")
 	tryClaimZeroAllocPayload  = []byte("try-claim-payload")
 )
 
 func spinIngressAdminActionUntilSuccess(
 	tb testing.TB,
-	step func() (position, sink int64),
+	step func() (position, sink aeron.OfferResult),
 ) {
 	tb.Helper()
 
@@ -46,14 +46,17 @@ func spinIngressAdminActionUntilSuccess(
 	}
 }
 
-func spinIngressPositionUntilSuccess(tb testing.TB, step func() int64) {
+func spinIngressPositionUntilSuccess(tb testing.TB, step func() aeron.OfferResult) {
 	tb.Helper()
-	spinIngressAdminActionUntilSuccess(tb, func() (int64, int64) {
+	spinIngressAdminActionUntilSuccess(tb, func() (aeron.OfferResult, aeron.OfferResult) {
 		return step(), 0
 	})
 }
 
-func tryClaimCommitIngressStep(ac *client.AeronCluster, payload []byte) (position, sink int64) {
+func tryClaimCommitIngressStep(
+	ac *client.AeronCluster,
+	payload []byte,
+) (position, sink aeron.OfferResult) {
 	claim, position, err := ac.TryClaim(len(payload))
 	if err != nil {
 		panic(err)
@@ -71,12 +74,12 @@ func tryClaimCommitIngressStep(ac *client.AeronCluster, payload []byte) (positio
 func testAeronClusterIngressPositionZeroAllocs(
 	t *testing.T,
 	label string,
-	step func(*client.AeronCluster) int64,
+	step func(*client.AeronCluster) aeron.OfferResult,
 ) {
 	t.Helper()
 	ac := newTestAeronCluster(t, nil)
 	testutil.AssertZeroAllocs(t, label, 1000, func() {
-		spinIngressPositionUntilSuccess(t, func() int64 { return step(ac) })
+		spinIngressPositionUntilSuccess(t, func() aeron.OfferResult { return step(ac) })
 	})
 }
 
@@ -84,7 +87,7 @@ func TestAeronCluster_Offer_ZeroAllocs(t *testing.T) {
 	testAeronClusterIngressPositionZeroAllocs(
 		t,
 		"AeronCluster_Offer",
-		func(ac *client.AeronCluster) int64 {
+		func(ac *client.AeronCluster) aeron.OfferResult {
 			return ac.Offer(offerZeroAllocPayload)
 		},
 	)
@@ -94,7 +97,7 @@ func TestAeronCluster_SendKeepAlive_ZeroAllocs(t *testing.T) {
 	testAeronClusterIngressPositionZeroAllocs(
 		t,
 		"AeronCluster_SendKeepAlive",
-		func(ac *client.AeronCluster) int64 {
+		func(ac *client.AeronCluster) aeron.OfferResult {
 			return ac.SendKeepAlive()
 		},
 	)
@@ -104,7 +107,7 @@ func TestAeronCluster_SendSnapshotRequest_ZeroAllocs(t *testing.T) {
 	testAeronClusterIngressPositionZeroAllocs(
 		t,
 		"AeronCluster_SendSnapshotRequest",
-		func(ac *client.AeronCluster) int64 {
+		func(ac *client.AeronCluster) aeron.OfferResult {
 			return ac.SendSnapshotRequest(testAdminCorrelationID)
 		},
 	)
@@ -114,7 +117,7 @@ func TestAeronCluster_TryClaimCommit_ZeroAllocs(t *testing.T) {
 	ac := newTestAeronCluster(t, nil)
 
 	testutil.AssertZeroAllocs(t, "AeronCluster_TryClaimCommit", 1000, func() {
-		spinIngressAdminActionUntilSuccess(t, func() (int64, int64) {
+		spinIngressAdminActionUntilSuccess(t, func() (aeron.OfferResult, aeron.OfferResult) {
 			return tryClaimCommitIngressStep(ac, tryClaimZeroAllocPayload)
 		})
 	})

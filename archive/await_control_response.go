@@ -282,7 +282,7 @@ func offerAndAwaitControlRequest(
 	pollFn func() int,
 	checks awaitChecks,
 	poller *ControlResponsePoller,
-	offerFn func() (int64, bool),
+	offerFn func() (aeron.OfferResult, bool),
 	controlSessionID int64,
 	correlationID int64,
 ) (codecs.ControlResponseFields, error) {
@@ -314,7 +314,7 @@ func offerControlRequest(
 	cfg Config,
 	pollFn func() int,
 	transportFault func() error,
-	offerFn func() (int64, bool),
+	offerFn func() (aeron.OfferResult, bool),
 ) error {
 	_, err := controlOfferUntilPositive(
 		ctx,
@@ -324,12 +324,11 @@ func offerControlRequest(
 			PollFn:         pollFn,
 			transportFault: transportFault,
 		},
-		func() int64 {
-			// Pass the raw position through: a retriable negative code (BackPressured,
-			// AdminAction) must reach controlOfferUntilPositive to trigger a retry.
-			// Collapsing !ok to 0 would make retriable failures look terminal.
-			position, _ := offerFn()
-			return position
+		func() aeron.OfferResult {
+			// Pass the raw result through. controlOfferUntilPositive retries
+			// only on a busy code, so mapping !ok to 0 would stop the retry.
+			result, _ := offerFn()
+			return result
 		},
 	)
 	return err

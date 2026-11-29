@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/cluster/codecs"
 	"github.com/warrenguy/luas/cluster/codecs/clusterwire"
 )
@@ -356,7 +355,7 @@ func (a *Agent) publishJoinLog(fields *codecs.JoinLogFields) int {
 		a.markLogJoinPublished()
 		return 1
 	}
-	if aeron.IsOfferRetriable(pos) {
+	if pos.IsRetriable() {
 		a.pendingJoinLog = fields
 		return 0
 	}

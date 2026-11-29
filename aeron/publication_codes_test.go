@@ -8,66 +8,86 @@ import (
 	"github.com/warrenguy/luas/aeron"
 )
 
-func TestPositionCodeName(t *testing.T) {
+func TestOfferResult_String(t *testing.T) {
 	tests := []struct {
-		name     string
-		position int64
-		want     string
+		name   string
+		result aeron.OfferResult
+		want   string
 	}{
-		{name: "notConnected", position: aeron.NotConnected, want: "NotConnected"},
-		{name: "backPressured", position: aeron.BackPressured, want: "BackPressured"},
-		{name: "adminAction", position: aeron.AdminAction, want: "AdminAction"},
-		{name: "closed", position: aeron.Closed, want: "Closed"},
-		{name: "maxPositionExceeded", position: aeron.MaxPositionExceeded, want: "MaxPositionExceeded"},
+		{name: "notConnected", result: aeron.NotConnected, want: "NotConnected"},
+		{name: "backPressured", result: aeron.BackPressured, want: "BackPressured"},
+		{name: "adminAction", result: aeron.AdminAction, want: "AdminAction"},
+		{name: "closed", result: aeron.Closed, want: "Closed"},
+		{name: "maxPositionExceeded", result: aeron.MaxPositionExceeded, want: "MaxPositionExceeded"},
 		{
-			name:     "unsupportedMessageLength",
-			position: aeron.UnsupportedMessageLength,
-			want:     "UnsupportedMessageLength",
+			name:   "unsupportedMessageLength",
+			result: aeron.UnsupportedMessageLength,
+			want:   "UnsupportedMessageLength",
 		},
-		{name: "positiveStreamPosition", position: 128, want: "128"},
-		{name: "zero", position: 0, want: "0"},
-		{name: "unknownNegative", position: -99, want: "Unknown(-99)"},
+		{name: "positiveStreamPosition", result: 128, want: "128"},
+		{name: "zero", result: 0, want: "0"},
+		{name: "unknownNegative", result: -99, want: "Unknown(-99)"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, aeron.PositionCodeName(tc.position))
+			require.Equal(t, tc.want, tc.result.String())
 		})
 	}
 }
 
-func TestPublicationPositionRetriability(t *testing.T) {
+func TestOfferResult_predicates(t *testing.T) {
 	tests := []struct {
-		name        string
-		position    int64
-		wantOffer   bool
-		wantIngress bool
+		name           string
+		result         aeron.OfferResult
+		wantPosition   int64
+		wantPositionOK bool
+		wantBusy       bool
+		wantRetriable  bool
 	}{
-		{name: "success", position: 1, wantOffer: false, wantIngress: false},
-		{name: "zero", position: 0, wantOffer: false, wantIngress: false},
-		{name: "notConnected", position: aeron.NotConnected, wantOffer: true, wantIngress: false},
-		{name: "backPressured", position: aeron.BackPressured, wantOffer: true, wantIngress: true},
-		{name: "adminAction", position: aeron.AdminAction, wantOffer: true, wantIngress: true},
-		{name: "closed", position: aeron.Closed, wantOffer: false, wantIngress: false},
+		{name: "success", result: 1, wantPosition: 1, wantPositionOK: true},
+		{name: "zero", result: 0, wantPosition: 0},
 		{
-			name:        "maxPositionExceeded",
-			position:    aeron.MaxPositionExceeded,
-			wantOffer:   false,
-			wantIngress: false,
+			name:          "notConnected",
+			result:        aeron.NotConnected,
+			wantPosition:  int64(aeron.NotConnected),
+			wantRetriable: true,
 		},
 		{
-			name:        "unsupportedMessageLength",
-			position:    aeron.UnsupportedMessageLength,
-			wantOffer:   false,
-			wantIngress: false,
+			name:          "backPressured",
+			result:        aeron.BackPressured,
+			wantPosition:  int64(aeron.BackPressured),
+			wantBusy:      true,
+			wantRetriable: true,
 		},
-		{name: "unknownNegative", position: -99, wantOffer: false, wantIngress: false},
+		{
+			name:          "adminAction",
+			result:        aeron.AdminAction,
+			wantPosition:  int64(aeron.AdminAction),
+			wantBusy:      true,
+			wantRetriable: true,
+		},
+		{name: "closed", result: aeron.Closed, wantPosition: int64(aeron.Closed)},
+		{
+			name:         "maxPositionExceeded",
+			result:       aeron.MaxPositionExceeded,
+			wantPosition: int64(aeron.MaxPositionExceeded),
+		},
+		{
+			name:         "unsupportedMessageLength",
+			result:       aeron.UnsupportedMessageLength,
+			wantPosition: int64(aeron.UnsupportedMessageLength),
+		},
+		{name: "unknownNegative", result: -99, wantPosition: -99},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.wantOffer, aeron.IsOfferRetriable(tc.position))
-			require.Equal(t, tc.wantIngress, aeron.IsIngressRetriable(tc.position))
+			position, ok := tc.result.Position()
+			require.Equal(t, tc.wantPosition, position)
+			require.Equal(t, tc.wantPositionOK, ok)
+			require.Equal(t, tc.wantBusy, tc.result.IsBusy())
+			require.Equal(t, tc.wantRetriable, tc.result.IsRetriable())
 		})
 	}
 }

@@ -11,14 +11,14 @@ import (
 // scriptedOfferPub returns OfferWithOffset results in script order. Calls past
 // the script length return the last result again.
 type scriptedOfferPub struct {
-	results []int64
+	results []aeron.OfferResult
 	calls   int
 }
 
 func (p *scriptedOfferPub) OfferWithOffset(
 	_ []byte,
 	_, _ int,
-) int64 {
+) aeron.OfferResult {
 	i := p.calls
 	p.calls++
 	if i >= len(p.results) {
@@ -32,21 +32,21 @@ func TestOfferAttempts(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		results   []int64
+		results   []aeron.OfferResult
 		attempts  int
-		want      int64
+		want      aeron.OfferResult
 		wantCalls int
 	}{
 		{
 			name:      "success first try",
-			results:   []int64{42},
+			results:   []aeron.OfferResult{42},
 			attempts:  aeron.SendAttempts,
 			want:      42,
 			wantCalls: 1,
 		},
 		{
 			name: "retries then success",
-			results: []int64{
+			results: []aeron.OfferResult{
 				aeron.BackPressured,
 				aeron.AdminAction,
 				99,
@@ -57,7 +57,7 @@ func TestOfferAttempts(t *testing.T) {
 		},
 		{
 			name: "exhausts retriable",
-			results: []int64{
+			results: []aeron.OfferResult{
 				aeron.NotConnected,
 				aeron.BackPressured,
 				aeron.AdminAction,
@@ -68,14 +68,14 @@ func TestOfferAttempts(t *testing.T) {
 		},
 		{
 			name:      "terminal stops immediately",
-			results:   []int64{aeron.Closed, 50},
+			results:   []aeron.OfferResult{aeron.Closed, 50},
 			attempts:  aeron.SendAttempts,
 			want:      aeron.Closed,
 			wantCalls: 1,
 		},
 		{
 			name:      "zero attempts",
-			results:   []int64{42},
+			results:   []aeron.OfferResult{42},
 			attempts:  0,
 			want:      0,
 			wantCalls: 0,

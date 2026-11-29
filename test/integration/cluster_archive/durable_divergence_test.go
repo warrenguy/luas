@@ -521,7 +521,7 @@ func buildDivergentTail(
 
 	// Nil publication: report Closed for the AvailableWindow sample.
 	// AppendMessage maps a nil publication to the same code.
-	window := aeron.Closed
+	window := int64(aeron.Closed)
 	if pub := leader.LogPublisher().Publication(); pub != nil {
 		window = pub.AvailableWindow()
 		logPubPos = pub.Position()

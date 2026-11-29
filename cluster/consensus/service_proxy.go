@@ -67,7 +67,7 @@ const serviceProxySendAttempts = 5
 //
 // The caller must bind the publication and encode into buf before calling.
 // Retry policy is [aeron.OfferAttempts].
-func (p *ServiceProxy) offerEncoded(buf []byte) int64 {
+func (p *ServiceProxy) offerEncoded(buf []byte) aeron.OfferResult {
 	return aeron.OfferAttempts(p.publication, buf, serviceProxySendAttempts)
 }
 
@@ -83,7 +83,7 @@ func (p *ServiceProxy) offerEncoded(buf []byte) int64 {
 func (p *ServiceProxy) publishEncoded(
 	total int,
 	encode func(scratch []byte) bool,
-) int64 {
+) aeron.OfferResult {
 	if p == nil || p.publication == nil {
 		return aeron.Closed
 	}
@@ -111,7 +111,7 @@ func (p *ServiceProxy) publishEncoded(
 //   - NotConnected when encode fails after the length checks
 //   - Offer codes from [ServiceProxy.offerEncoded] (same retry budget and
 //     terminal-stop policy as PublishRequestServiceAck)
-func (p *ServiceProxy) PublishJoinLog(fields codecs.JoinLogFields) int64 {
+func (p *ServiceProxy) PublishJoinLog(fields codecs.JoinLogFields) aeron.OfferResult {
 	if p == nil || p.publication == nil {
 		return aeron.Closed
 	}
@@ -142,7 +142,7 @@ func (p *ServiceProxy) PublishJoinLog(fields codecs.JoinLogFields) int64 {
 //   - NotConnected when encode fails after the length check
 //   - Offer codes from [ServiceProxy.offerEncoded] (same retry budget and
 //     terminal-stop policy as PublishJoinLog)
-func (p *ServiceProxy) PublishRequestServiceAck(logPosition int64) int64 {
+func (p *ServiceProxy) PublishRequestServiceAck(logPosition int64) aeron.OfferResult {
 	return p.publishEncoded(
 		codecs.RequestServiceAckEncodedLen(),
 		func(scratch []byte) bool {
@@ -164,7 +164,7 @@ func (p *ServiceProxy) PublishRequestServiceAck(logPosition int64) int64 {
 func (p *ServiceProxy) PublishServiceTerminationPosition(
 	logPosition int64,
 	ackRequired bool,
-) int64 {
+) aeron.OfferResult {
 	return p.publishEncoded(
 		codecs.ServiceTerminationPositionEncodedLen(),
 		func(scratch []byte) bool {

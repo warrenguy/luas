@@ -1855,7 +1855,7 @@ func TestAsyncConnect_pollSendMessage_terminalErrors(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		offerResult int64
+		offerResult aeron.OfferResult
 		wantSubstr  string
 	}{
 		{name: "closed", offerResult: aeron.Closed, wantSubstr: "unexpected loss of connection"},

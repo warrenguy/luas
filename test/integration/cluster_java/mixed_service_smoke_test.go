@@ -57,7 +57,7 @@ type recordingService struct {
 	opens       []int64
 	messages    []recordedMessage
 	order       []recordedEvent
-	echoResults []int64
+	echoResults []aeron.OfferResult
 	roles       []codecs.Role
 }
 
@@ -121,7 +121,7 @@ func (s *recordingService) SessionMessage(
 	if s.CloseOnPayload(session, payload) {
 		return
 	}
-	var result int64
+	var result aeron.OfferResult
 	if session != nil {
 		result = session.Offer(payload)
 	}
@@ -247,7 +247,7 @@ func (p mixedServiceAwait) dump() string {
 	}
 	agent := p.checked.agent
 	start, opens, msgs, closes := 0, []int64(nil), 0, []harness.RecordedClose(nil)
-	var echoResults []int64
+	var echoResults []aeron.OfferResult
 	var closeResults []bool
 	if p.recorder != nil {
 		start = p.recorder.startCount
@@ -351,7 +351,7 @@ func offerMixedServiceUntilPositive(
 	t *testing.T,
 	p mixedServiceAwait,
 	timeout time.Duration,
-	offer func() int64,
+	offer func() aeron.OfferResult,
 ) int64 {
 	t.Helper()
 
@@ -363,9 +363,9 @@ func offerMixedServiceUntilPositive(
 		p.requireHealthy(t, "session offer")
 		pos := offer()
 		if pos > 0 {
-			return pos
+			return int64(pos)
 		}
-		if !aeron.IsIngressRetriable(pos) {
+		if !pos.IsBusy() {
 			t.Fatalf(
 				"cluster offer failed: status=%d sessionState=%v hadClientError=%v\n%s",
 				pos,
@@ -531,7 +531,7 @@ func TestClusterMixedServiceSmoke(t *testing.T) {
 
 	offerMixedServiceUntilPositive(
 		t, pump, clusterjava.MixedServiceDeliverBudget,
-		func() int64 { return session.Offer(mixedServicePayload) },
+		func() aeron.OfferResult { return session.Offer(mixedServicePayload) },
 	)
 	awaitMixedService(
 		t, pump, clusterjava.MixedServiceDeliverBudget,
@@ -647,7 +647,7 @@ func requireMixedServiceClose(
 	)
 	offerMixedServiceUntilPositive(
 		t, p, clusterjava.MixedServiceDeliverBudget,
-		func() int64 { return session.Offer(mixedServiceClosePayload) },
+		func() aeron.OfferResult { return session.Offer(mixedServiceClosePayload) },
 	)
 	awaitMixedService(
 		t, p, clusterjava.MixedServiceDeliverBudget,

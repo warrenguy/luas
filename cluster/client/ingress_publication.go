@@ -9,9 +9,9 @@ import (
 //
 // Implemented by *aeron.ExclusivePublication (default) and *aeron.Publication.
 type IngressPublication interface {
-	Offer(buffer []byte) int64
-	OfferWithOffset(buffer []byte, offset, length int) int64
-	TryClaim(length int) (termIndex, frameOffset int, position int64, err error)
+	Offer(buffer []byte) aeron.OfferResult
+	OfferWithOffset(buffer []byte, offset, length int) aeron.OfferResult
+	TryClaim(length int) (termIndex, frameOffset int, result aeron.OfferResult, err error)
 	Commit(termIndex, frameOffset int) error
 	Abort(termIndex, frameOffset int) error
 	MaxPayloadLength() int

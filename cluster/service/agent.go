@@ -224,7 +224,7 @@ type Agent struct {
 
 	// snapshotRowOffer offers one snapshot row. Nil offers through
 	// ExclusivePublication.Offer. Tests substitute.
-	snapshotRowOffer func(publication *aeron.ExclusivePublication, row []byte) int64
+	snapshotRowOffer func(publication *aeron.ExclusivePublication, row []byte) aeron.OfferResult
 
 	// take is the snapshot take in flight, or nil.
 	take *snapshotTake
@@ -714,11 +714,11 @@ func (a *Agent) CancelTimer(correlationID int64) bool {
 	return a.acceptOffer(result, ErrTimerPublish, nil)
 }
 
-func (a *Agent) acceptOffer(result int64, cause, inner error) bool {
+func (a *Agent) acceptOffer(result aeron.OfferResult, cause, inner error) bool {
 	if result > 0 {
 		return true
 	}
-	if !aeron.IsOfferRetriable(result) {
+	if !result.IsRetriable() {
 		if inner != nil {
 			a.handleError(fmt.Errorf("%w: %d: %w", cause, result, inner))
 		} else {
