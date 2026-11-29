@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/warrenguy/luas/aeron"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 func TestConnect_validationErrors(t *testing.T) {
@@ -110,6 +111,17 @@ func TestConnect_validationErrors(t *testing.T) {
 				IdleSleepDuration: time.Second + time.Nanosecond,
 			},
 			wantErr: "aeron: IdleSleepDuration must not exceed 1s",
+		},
+		{
+			name: "rejects a nil conductor idle strategy",
+			cfg: aeron.Config{
+				AeronDir: t.TempDir(),
+				NewConductorIdleStrategy: func() idlestrategy.IdleStrategy {
+					return nil
+				},
+			},
+			wantErr:     "aeron: NewConductorIdleStrategy returned nil",
+			fullConnect: true,
 		},
 		{
 			name: "wait cnc ready timeout",

@@ -104,7 +104,7 @@ func TestControlOfferUntilPositive_faultOrder_rapid(t *testing.T) {
 			Config{
 				MessageRetryAttempts:     len(seq) + 1,
 				ControlOfferRetryTimeout: time.Hour,
-				IdleStrategy:             idlestrategy.NoOp,
+				idleStrategy:             idlestrategy.NoOp,
 			},
 			ControlOfferConfig{
 				IdleStrategy: idlestrategy.NoOp,

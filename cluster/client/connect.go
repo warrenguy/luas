@@ -6,36 +6,30 @@ import (
 	"github.com/warrenguy/luas/aeron"
 )
 
-// Connect performs the blocking cluster connect handshake and returns a connected
+// Connect runs the blocking cluster handshake and returns a connected
 // AeronCluster session.
 //
 // Before each AsyncConnect.Poll, Connect calls DoWork on a caller-supplied
 // client in invoker mode.
 //
 // Connect loops until the handshake completes, ctx is done, or MessageTimeout
-// elapses. Each step paces with cfg.IdleStrategy.Idle(0). Connect calls
-// IdleStrategy.Reset on return so a shared backoff instance does not stay in
-// PARKING before the post-connect duty cycle.
+// elapses. Each step paces with the session idle strategy.
 //
-// When cfg.Aeron is nil, ctx also bounds owned transport attach (CNC ready
+// When cfg.Aeron is nil, ctx also bounds owned transport attach (CnC ready
 // and driver heartbeat) via NewAsyncConnect. Shared Aeron skips that wait.
 //
-// Pass a raw Config; Connect normalizes internally and must see
-// zero fields for default detection (do not pre-normalize before Connect or
-// NewAsyncConnect).
+// Do not normalize cfg before Connect.
 //
 // Requires a non-nil EgressHandler on cfg.
 //
-// Pass cfg.Aeron to share the transport client with the session; when Aeron
-// is nil, Connect creates an owned client that AeronCluster.Close releases.
+// Set cfg.Aeron to share the transport client with the session. When Aeron is
+// nil, Connect creates an owned client. AeronCluster.Close releases it.
 //
-// On handshake failure or ctx cancellation, partial resources are released via
-// AsyncConnect.Close.
+// On failure, Connect releases partial resources.
 //
-// Returns ctx.Err() when the context is done before handshake success
-// (context.Canceled or context.DeadlineExceeded). Connect timeout errors apply
-// only while the context remains active. A completed handshake returns a
-// session even if ctx is canceled concurrently on that iteration.
+// Returns ctx.Err() when the context is done before the handshake completes.
+// Connect timeout errors apply only while ctx is active. A handshake that
+// completes on the iteration that cancels ctx still returns a session.
 //
 // Not safe for concurrent use during connect.
 func Connect(
@@ -71,7 +65,7 @@ func awaitClusterConnect(
 	ctx context.Context,
 	connect *AsyncConnect,
 ) (*ConnectResult, error) {
-	idle := connect.cfg.IdleStrategy
+	idle := connect.cfg.idleStrategy
 	defer idle.Reset()
 
 	for {

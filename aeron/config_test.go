@@ -27,7 +27,7 @@ func TestNormalizeConfig_defaults(t *testing.T) {
 	require.Positive(t, normalized.EpochClock())
 	require.Positive(t, normalized.NanoClock())
 	require.False(t, normalized.UseConductorInvoker)
-	require.Nil(t, normalized.ConductorIdleStrategy)
+	require.Nil(t, normalized.NewConductorIdleStrategy)
 }
 
 func TestNormalizeConfig_preservesExplicitValues(t *testing.T) {
@@ -35,6 +35,7 @@ func TestNormalizeConfig_preservesExplicitValues(t *testing.T) {
 	nanoNs := int64(99)
 	resourceLinger := 7 * time.Second
 	strategy := idlestrategy.NewSleepingMillis(time.Millisecond)
+	newStrategy := func() idlestrategy.IdleStrategy { return strategy }
 
 	normalized := aeron.NormalizeConfigForTest(aeron.Config{
 		DriverTimeout:             3 * time.Second,
@@ -51,8 +52,8 @@ func TestNormalizeConfig_preservesExplicitValues(t *testing.T) {
 		NanoClock: func() int64 {
 			return nanoNs
 		},
-		UseConductorInvoker:   true,
-		ConductorIdleStrategy: strategy,
+		UseConductorInvoker:      true,
+		NewConductorIdleStrategy: newStrategy,
 	})
 
 	require.Equal(t, 3*time.Second, normalized.DriverTimeout)
@@ -67,20 +68,61 @@ func TestNormalizeConfig_preservesExplicitValues(t *testing.T) {
 	require.Equal(t, epochMs, normalized.EpochClock())
 	require.Equal(t, nanoNs, normalized.NanoClock())
 	require.True(t, normalized.UseConductorInvoker)
-	require.Same(t, strategy, normalized.ConductorIdleStrategy)
+	require.Same(t, strategy, normalized.NewConductorIdleStrategy())
 }
 
 func TestConfig_conductorIdleStrategy(t *testing.T) {
-	cfg := aeron.NormalizeConfigForTest(aeron.Config{})
-	first := aeron.ConductorIdleStrategyForTest(cfg)
-	second := aeron.ConductorIdleStrategyForTest(cfg)
+	t.Run("nil factory builds a new default for each client", func(t *testing.T) {
+		cfg := aeron.NormalizeConfigForTest(aeron.Config{})
+		first, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.NoError(t, err)
+		second, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.NoError(t, err)
 
-	require.NotNil(t, first)
-	require.NotSame(t, first, second)
+		require.NotNil(t, first)
+		require.NotSame(t, first, second)
+	})
 
-	strategy := idlestrategy.NewSleepingMillis(time.Millisecond)
-	cfg.ConductorIdleStrategy = strategy
-	require.Same(t, strategy, aeron.ConductorIdleStrategyForTest(cfg))
+	t.Run("factory runs once for each client", func(t *testing.T) {
+		calls := 0
+		cfg := aeron.NormalizeConfigForTest(aeron.Config{
+			NewConductorIdleStrategy: func() idlestrategy.IdleStrategy {
+				calls++
+				return idlestrategy.NewSleepingMillis(time.Millisecond)
+			},
+		})
+		first, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.NoError(t, err)
+		second, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.NoError(t, err)
+
+		require.Equal(t, 2, calls)
+		require.NotSame(t, first, second)
+	})
+
+	t.Run("invoker mode skips the factory", func(t *testing.T) {
+		calls := 0
+		cfg := aeron.NormalizeConfigForTest(aeron.Config{
+			UseConductorInvoker: true,
+			NewConductorIdleStrategy: func() idlestrategy.IdleStrategy {
+				calls++
+				return idlestrategy.NoOp
+			},
+		})
+		strategy, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.NoError(t, err)
+
+		require.Nil(t, strategy)
+		require.Zero(t, calls)
+	})
+
+	t.Run("nil result is an error", func(t *testing.T) {
+		cfg := aeron.NormalizeConfigForTest(aeron.Config{
+			NewConductorIdleStrategy: func() idlestrategy.IdleStrategy { return nil },
+		})
+		_, err := aeron.NewConductorIdleStrategyForTest(cfg)
+		require.EqualError(t, err, "aeron: NewConductorIdleStrategy returned nil")
+	})
 }
 
 func TestResolveInterServiceTimeout(t *testing.T) {

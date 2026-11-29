@@ -94,7 +94,7 @@ func TestSpinOnce_usesConfigIdleStrategy(t *testing.T) {
 
 	idle := &recordingIdleStrategy{}
 	ac := newAeronClusterWithEgressImage(t, sub, image, func(result *ConnectResult) {
-		result.Config.IdleStrategy = idle
+		result.idleStrategy = idle
 	})
 
 	work := ac.SpinOnce()

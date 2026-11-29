@@ -5,7 +5,7 @@ import "github.com/warrenguy/luas/idlestrategy"
 // SpinOnce runs one duty-cycle iteration and returns the PollEgress work count.
 //
 // SpinOnce calls DoWork when the Aeron client has a conductor invoker. It then
-// calls PollEgress and passes the work count to the config IdleStrategy.
+// calls PollEgress and passes the work count to the session idle strategy.
 // SpinOnce does not call Reset.
 //
 // Nil receiver returns 0. PollEgress returns 0 when the session is closed.
@@ -17,7 +17,7 @@ func (ac *AeronCluster) SpinOnce() int {
 	if ac == nil {
 		return 0
 	}
-	return ac.spinOnce(ac.cfg.IdleStrategy)
+	return ac.spinOnce(ac.cfg.idleStrategy)
 }
 
 func (ac *AeronCluster) spinOnce(idle idlestrategy.IdleStrategy) int {

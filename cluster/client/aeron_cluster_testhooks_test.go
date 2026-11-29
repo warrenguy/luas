@@ -12,6 +12,7 @@ import (
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/aeron/logbuffer"
 	"github.com/warrenguy/luas/atomicbuffer"
+	"github.com/warrenguy/luas/idlestrategy"
 	"github.com/warrenguy/luas/internal/testutil"
 	"github.com/warrenguy/luas/internal/transportfault"
 )
@@ -398,4 +399,45 @@ func TestAeronCluster_PollEgress_wrongSessionIgnored(t *testing.T) {
 
 	require.Equal(t, 1, ac.PollEgress())
 	requireZeroRecordingEgressCalls(t, rec)
+}
+
+// TestNewAeronCluster_bindsIdleStrategyOnce asserts that the session keeps
+// one strategy from NewIdleStrategy, and that a session built from its Config
+// gets a new one.
+func TestNewAeronCluster_bindsIdleStrategyOnce(t *testing.T) {
+	var built []*recordingIdleStrategy
+	newIdleStrategy := func() idlestrategy.IdleStrategy {
+		idle := &recordingIdleStrategy{}
+		built = append(built, idle)
+		return idle
+	}
+
+	ac := newAeronClusterFromConnectFixture(t, func(result *ConnectResult) {
+		result.Config.NewIdleStrategy = newIdleStrategy
+	})
+
+	ac.SpinOnce()
+	ac.SpinOnce()
+
+	require.Len(t, built, 1)
+	require.Same(t, built[0], ac.cfg.idleStrategy)
+	require.Equal(t, 2, built[0].totalIdleCalls)
+
+	copied := newAeronClusterFromConnectFixture(t, func(result *ConnectResult) {
+		result.Config = ac.Config()
+	})
+
+	require.Len(t, built, 2)
+	require.Same(t, built[1], copied.cfg.idleStrategy)
+
+	// A result from connect keeps its own strategy when the caller replaces
+	// Config.
+	connectIdle := &recordingIdleStrategy{}
+	replaced := newAeronClusterFromConnectFixture(t, func(result *ConnectResult) {
+		result.idleStrategy = connectIdle
+		result.Config = ac.Config()
+	})
+
+	require.Len(t, built, 2)
+	require.Same(t, connectIdle, replaced.cfg.idleStrategy)
 }

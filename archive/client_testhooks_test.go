@@ -778,7 +778,7 @@ func TestClient_blockingAwaitEndsWhenNotConnected(t *testing.T) {
 	t.Run("connected_image_times_out", func(t *testing.T) {
 		h := newLifecycleHarness(t)
 		client := h.newClient()
-		client.cfg.IdleStrategy = clockAdvanceIdleStrategy{h: h}
+		client.cfg.idleStrategy = clockAdvanceIdleStrategy{h: h}
 
 		err := stopRecording(t.Context(), client)
 		requireControlResponseTimeout(

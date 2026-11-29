@@ -2,6 +2,7 @@ package archive
 
 import (
 	"github.com/warrenguy/luas/aeron"
+	"github.com/warrenguy/luas/idlestrategy"
 	"github.com/warrenguy/luas/internal/transportfault"
 )
 
@@ -31,4 +32,8 @@ type ConnectResult struct {
 	// transportFault reads the termination cause of a connect-owned client.
 	// It is nil when the caller supplied Config.Aeron.
 	transportFault *transportfault.Monitor
+
+	// idleStrategy is the strategy that connect built for this session. It
+	// is nil when AsyncConnect.Poll did not build the result.
+	idleStrategy idlestrategy.IdleStrategy
 }

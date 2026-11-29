@@ -41,7 +41,7 @@ func newLifecycleHarness(t *testing.T) *lifecycleHarness {
 	sub, termBuffer := setupControlResponsePollFixtures(t)
 	cfg := Config{
 		ControlResponseTimeout: lifecycleControlResponseTimeout,
-		IdleStrategy:           NewDefaultIdleStrategy(),
+		idleStrategy:           NewDefaultIdleStrategy(),
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return nowNs.Load() },
 		},

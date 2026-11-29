@@ -80,33 +80,28 @@ type Client struct {
 	transportFaultCause error
 }
 
-// Connect performs the blocking archive control connect handshake and returns a session
-// wrapper.
+// Connect runs the blocking archive control handshake and returns a session.
 //
 // Connect calls DoWork on a caller-supplied invoker-mode transport client
 // before each AsyncConnect.Poll.
 //
 // Connect loops until the handshake completes, ctx is done, or ConnectTimeout
-// elapses. Each step paces with cfg.IdleStrategy.Idle(0). Connect calls
-// IdleStrategy.Reset on return so a shared backoff instance does not stay in
-// PARKING before the post-connect duty cycle.
+// elapses. Each step paces with the session idle strategy.
 //
-// When cfg.Aeron is nil, ctx also bounds owned transport attach (CNC ready and
+// When cfg.Aeron is nil, ctx also bounds owned transport attach (CnC ready and
 // driver heartbeat) via NewAsyncConnect. Shared Aeron skips that wait.
 //
 // Outside response mode, NewAsyncConnect draws a session id before the
 // handshake. The transport client DriverTimeout bounds the draw, not ctx.
 // Connect returns a draw error as is, not ctx.Err().
 //
-// NewAsyncConnect normalizes and validates cfg; pre-normalizing is harmless.
+// NewAsyncConnect normalizes and validates cfg. A normalized cfg also works.
 //
-// On handshake failure or ctx cancellation, partial resources are released via
-// AsyncConnect.Close.
+// On failure, Connect releases partial resources.
 //
-// Returns ctx.Err() when the context is done before handshake success
-// (context.Canceled or context.DeadlineExceeded). Connect timeout errors apply only
-// while the context remains active. A completed handshake returns a session even if ctx
-// is canceled concurrently on that iteration.
+// Returns ctx.Err() when the context is done before the handshake completes.
+// Connect timeout errors apply only while ctx is active. A handshake that
+// completes on the iteration that cancels ctx still returns a session.
 //
 // Not safe for concurrent use during connect.
 func Connect(ctx context.Context, cfg Config) (*Client, error) {
@@ -126,7 +121,7 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 }
 
 func awaitConnect(ctx context.Context, connect *AsyncConnect) (*ConnectResult, error) {
-	idle := connect.cfg.IdleStrategy
+	idle := connect.cfg.idleStrategy
 	defer idle.Reset()
 
 	for {
@@ -148,16 +143,25 @@ func awaitConnect(ctx context.Context, connect *AsyncConnect) (*ConnectResult, e
 	}
 }
 
-// NewClient builds a session from a successful connect result.
+// NewClient builds a session from a ConnectResult.
 //
 // AsyncConnect.Poll moves the control handles into result. NewClient moves
 // them into the session. Close the session afterwards. Do not Close
 // AsyncConnect after Poll returns a result. A nil result panics.
+//
+// For a result that AsyncConnect.Poll did not build, NewClient builds a session
+// idle strategy from NewIdleStrategy, or NewDefaultIdleStrategy.
 func NewClient(result *ConnectResult) *Client {
 	return newClient(result)
 }
 
 func newClient(result *ConnectResult) *Client {
+	cfg := result.Config
+	cfg.idleStrategy = result.idleStrategy
+	if cfg.idleStrategy == nil {
+		cfg.idleStrategy = cfg.newIdleStrategyOrDefault()
+	}
+
 	client := &Client{
 		controlSessionID:     result.ControlSessionID,
 		archiveID:            result.ArchiveID,
@@ -170,7 +174,7 @@ func newClient(result *ConnectResult) *Client {
 		controlAssembler:     NewFragmentAssembler(nil),
 		aeronClient:          result.Aeron,
 		ownsAeronClient:      result.OwnsAeronClient,
-		cfg:                  result.Config,
+		cfg:                  cfg,
 		transportFault:       result.transportFault,
 	}
 	if client.controlPoller != nil {

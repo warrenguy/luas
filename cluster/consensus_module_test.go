@@ -79,21 +79,24 @@ func TestOpenConsensusModule_memberAeronConfigCopiesInvoker(t *testing.T) {
 	linger := time.Second
 	strategy := idlestrategy.NewSleepingMillis(time.Millisecond)
 	cfg := aeron.Config{
-		AeronDir:               "/tmp/aeron",
-		DriverTimeout:          3 * time.Second,
-		KeepAliveInterval:      250 * time.Millisecond,
-		IdleSleepDuration:      8 * time.Millisecond,
-		ResourceLingerDuration: &linger,
-		UseConductorInvoker:    false,
-		ConductorIdleStrategy:  strategy,
+		AeronDir:                 "/tmp/aeron",
+		DriverTimeout:            3 * time.Second,
+		KeepAliveInterval:        250 * time.Millisecond,
+		IdleSleepDuration:        8 * time.Millisecond,
+		ResourceLingerDuration:   &linger,
+		UseConductorInvoker:      false,
+		NewConductorIdleStrategy: func() idlestrategy.IdleStrategy { return strategy },
 	}
 
 	got := cluster.MemberAeronConfigForTest(cfg)
+	require.Same(t, strategy, got.NewConductorIdleStrategy())
+
 	want := cfg
 	want.UseConductorInvoker = true
+	want.NewConductorIdleStrategy = nil
+	got.NewConductorIdleStrategy = nil
 	require.Equal(t, want, got)
 	require.Same(t, cfg.ResourceLingerDuration, got.ResourceLingerDuration)
-	require.Same(t, strategy, got.ConductorIdleStrategy)
 }
 
 func TestConsensusModule_CloseNilReceiver(t *testing.T) {

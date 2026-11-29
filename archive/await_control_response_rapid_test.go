@@ -73,7 +73,7 @@ func TestRunControlAwaitLoop_faultOrder_rapid(t *testing.T) {
 			t.Context(),
 			harness.Client,
 			Config{
-				IdleStrategy: idlestrategy.NoOp,
+				idleStrategy: idlestrategy.NoOp,
 				AeronConfig: aeron.Config{
 					NanoClock: func() int64 { return now },
 				},
@@ -236,7 +236,7 @@ func TestRunControlAwaitLoop_disconnectOrder_rapid(t *testing.T) {
 			ctx,
 			harness.Client,
 			Config{
-				IdleStrategy: idlestrategy.NoOp,
+				idleStrategy: idlestrategy.NoOp,
 				AeronConfig: aeron.Config{
 					NanoClock: func() int64 { return now },
 				},

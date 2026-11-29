@@ -118,13 +118,13 @@ type AsyncConnect struct {
 	closed bool
 }
 
-// NewAsyncConnect validates configuration, concludes archive config, and starts
-// the connect state machine at CREATE_CONTROL_RESPONSE_SUBSCRIPTION.
+// NewAsyncConnect validates and concludes cfg. It then starts the connect
+// state machine at CREATE_CONTROL_RESPONSE_SUBSCRIPTION.
 //
-// ctx bounds owned transport attach only (aeron.Connect wait for CNC ready and
-// driver heartbeat). Prefer Connect for a blocking handshake with cancel support.
-// Poll does not accept context cancellation; check cancel between Poll calls and
-// call Close on cancel. ctx is not retained on AsyncConnect.
+// ctx bounds only the owned transport attach: the aeron.Connect wait for CnC
+// ready and driver heartbeat. AsyncConnect does not keep ctx. Poll does not
+// watch ctx. Check for cancel between Poll calls and call Close on cancel.
+// Connect does this for a blocking handshake.
 //
 // Behaviour:
 //   - Outside response mode, NewAsyncConnect draws one session id from the
@@ -143,6 +143,12 @@ func NewAsyncConnect(ctx context.Context, cfg Config) (*AsyncConnect, error) {
 	if err := cfg.ValidateForConnect(); err != nil {
 		return nil, err
 	}
+
+	cfg, err := cfg.bindIdleStrategy()
+	if err != nil {
+		return nil, err
+	}
+
 	concluded, client, owns, monitor, err := concludeConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -587,6 +593,7 @@ func (ac *AsyncConnect) pollConcludeConnect() (*ConnectResult, error) {
 		OwnsAeronClient:     ac.ownsAeronClient,
 		Config:              ac.cfg,
 		transportFault:      ac.transportFault,
+		idleStrategy:        ac.cfg.idleStrategy,
 	}
 	ac.transferConnectResourcesToResult()
 	ac.zeroSensitiveBuffers()

@@ -67,7 +67,7 @@ func TestOfferAndAwait_offerRetryDoesNotStarveResponseAwait(t *testing.T) {
 	cfg := Config{
 		ControlResponseTimeout:   messageTimeout,
 		ControlOfferRetryTimeout: messageTimeout,
-		IdleStrategy:             NewDefaultIdleStrategy(),
+		idleStrategy:             NewDefaultIdleStrategy(),
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return nowNs.Load() },
 		},
@@ -113,7 +113,6 @@ func TestAwaitControlResponse_timeout(t *testing.T) {
 	cfg := Config{
 		ControlResponseTimeout:   time.Millisecond,
 		ControlOfferRetryTimeout: time.Millisecond,
-		IdleStrategy:             NewDefaultIdleStrategy(),
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return nowNs.Load() },
 		},
@@ -128,6 +127,7 @@ func TestAwaitControlResponse_timeout(t *testing.T) {
 		t.Context(),
 		harness.Client,
 		cfg,
+		nil,
 		pollFn,
 		poller,
 		controlResponseTestControlSessionID,
@@ -146,7 +146,7 @@ func TestRunControlAwaitLoop_nilAeronClient(t *testing.T) {
 	err := runAwaitLoopNeverMatching(
 		t.Context(),
 		nil,
-		Config{IdleStrategy: NewDefaultIdleStrategy()},
+		Config{idleStrategy: NewDefaultIdleStrategy()},
 		func() int { return 0 },
 		time.Minute,
 		1,
@@ -163,7 +163,7 @@ func TestRunControlAwaitLoop_deadlineBoundaryPollCount(t *testing.T) {
 		t.Context(),
 		harness.Client,
 		Config{
-			IdleStrategy: NewDefaultIdleStrategy(),
+			idleStrategy: NewDefaultIdleStrategy(),
 			AeronConfig: aeron.Config{
 				NanoClock: func() int64 { return startNs },
 			},
@@ -189,7 +189,7 @@ func TestRunControlAwaitLoop_contextCanceled(t *testing.T) {
 		err := runAwaitLoopNeverMatching(
 			cancelCtx,
 			harness.Client,
-			Config{IdleStrategy: NewDefaultIdleStrategy()},
+			Config{idleStrategy: NewDefaultIdleStrategy()},
 			func() int {
 				pollCalls++
 				return 0
@@ -211,7 +211,7 @@ func TestRunControlAwaitLoop_contextCanceled(t *testing.T) {
 			cancelCtx,
 			harness.Client,
 			Config{
-				IdleStrategy: NewDefaultIdleStrategy(),
+				idleStrategy: NewDefaultIdleStrategy(),
 				AeronConfig: aeron.Config{
 					NanoClock: func() int64 { return nowNs.Load() },
 				},
@@ -266,7 +266,7 @@ func (loop *notConnectedLoop) run(
 		ctx,
 		harness.Client,
 		Config{
-			IdleStrategy: idlestrategy.NoOp,
+			idleStrategy: idlestrategy.NoOp,
 			AeronConfig: aeron.Config{
 				NanoClock: func() int64 { return loop.nowNs },
 			},
@@ -512,7 +512,7 @@ func TestRunControlAwaitLoop_transportFault(t *testing.T) {
 		err := runControlAwaitLoop(
 			t.Context(),
 			harness.Client,
-			Config{IdleStrategy: idlestrategy.NoOp},
+			Config{idleStrategy: idlestrategy.NoOp},
 			func() int {
 				polls++
 				return 0
@@ -541,7 +541,7 @@ func TestRunControlAwaitLoop_transportFault(t *testing.T) {
 		err := runControlAwaitLoop(
 			t.Context(),
 			harness.Client,
-			Config{IdleStrategy: idlestrategy.NoOp},
+			Config{idleStrategy: idlestrategy.NoOp},
 			func() int {
 				polls++
 				return 0
@@ -567,7 +567,7 @@ func TestRunControlAwaitLoop_transportFault(t *testing.T) {
 		err := runControlAwaitLoop(
 			ctx,
 			harness.Client,
-			Config{IdleStrategy: idlestrategy.NoOp},
+			Config{idleStrategy: idlestrategy.NoOp},
 			func() int {
 				polls++
 				return 0
@@ -599,7 +599,7 @@ func TestRunControlAwaitLoop_contextDeadline(t *testing.T) {
 		err := runAwaitLoopNeverMatching(
 			deadlineCtx,
 			harness.Client,
-			Config{IdleStrategy: NewDefaultIdleStrategy()},
+			Config{idleStrategy: NewDefaultIdleStrategy()},
 			func() int {
 				pollCalls++
 				return 0
@@ -620,7 +620,7 @@ func TestRunControlAwaitLoop_contextDeadline(t *testing.T) {
 			deadlineCtx,
 			harness.Client,
 			Config{
-				IdleStrategy: NewDefaultIdleStrategy(),
+				idleStrategy: NewDefaultIdleStrategy(),
 				AeronConfig: aeron.Config{
 					NanoClock: func() int64 { return time.Now().UnixNano() },
 				},
@@ -652,7 +652,7 @@ func TestRunControlAwaitLoop_contextDeadline(t *testing.T) {
 			harness.Client,
 			Config{
 				ControlResponseTimeout: timeout,
-				IdleStrategy:           NewDefaultIdleStrategy(),
+				idleStrategy:           NewDefaultIdleStrategy(),
 				AeronConfig: aeron.Config{
 					NanoClock: func() int64 { return nowNs.Load() },
 				},
@@ -751,7 +751,6 @@ func TestAwaitListRecording_timeout(t *testing.T) {
 
 	cfg := Config{
 		ControlResponseTimeout: time.Millisecond,
-		IdleStrategy:           NewDefaultIdleStrategy(),
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return nowNs.Load() },
 		},
@@ -766,6 +765,7 @@ func TestAwaitListRecording_timeout(t *testing.T) {
 		t.Context(),
 		harness.Client,
 		cfg,
+		idlestrategy.NoOp,
 		pollFn,
 		descriptorPoller,
 	)
@@ -790,7 +790,6 @@ func newTerminatingClientAwait(t testing.TB) (
 
 	cfg := Config{
 		ControlResponseTimeout: time.Millisecond,
-		IdleStrategy:           idlestrategy.NoOp,
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return 5_000_000_000 },
 		},
@@ -808,6 +807,7 @@ func TestAwaitControlResponse_terminatingClient(t *testing.T) {
 		t.Context(),
 		harness.Client,
 		cfg,
+		idlestrategy.NoOp,
 		pollFn,
 		nil,
 		1,
@@ -825,6 +825,7 @@ func TestAwaitListRecording_terminatingClient(t *testing.T) {
 		t.Context(),
 		harness.Client,
 		cfg,
+		idlestrategy.NoOp,
 		pollFn,
 		descriptorPoller,
 	)

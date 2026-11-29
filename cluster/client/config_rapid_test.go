@@ -10,6 +10,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/warrenguy/luas/cluster/client"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 const rapidMaxDuration = time.Hour
@@ -134,10 +135,24 @@ func TestNormalizeConfig_ingressExclusive_rapid(t *testing.T) {
 func TestNormalizeConfig_credentialsAndIdleStrategy_rapid(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
-		_, normalized := normalizeDrawnConfig(t)
+		cfg := drawPartialConfig(t)
+		strategy := client.NewDefaultIdleStrategy()
+		factorySet := rapid.Bool().Draw(t, "factorySet")
+		if factorySet {
+			cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy { return strategy }
+		}
+
+		normalized := cfg.Normalize()
 
 		require.IsType(t, client.NullCredentialsSupplier{}, normalized.CredentialsSupplier)
-		require.NotNil(t, normalized.IdleStrategy)
+
+		if !factorySet {
+			require.Nil(t, normalized.NewIdleStrategy)
+			return
+		}
+
+		require.NotNil(t, normalized.NewIdleStrategy)
+		require.Same(t, strategy, normalized.NewIdleStrategy())
 	})
 }
 

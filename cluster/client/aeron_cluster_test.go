@@ -13,6 +13,7 @@ import (
 	"github.com/warrenguy/luas/aeron/logbuffer"
 	"github.com/warrenguy/luas/cluster/client"
 	"github.com/warrenguy/luas/cluster/codecs"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 func withConnectConfig(mutate func(*client.Config)) func(*client.ConnectResult) {
@@ -110,6 +111,13 @@ func TestNewAeronCluster_rejectsInvalidConnectResult(t *testing.T) {
 			name:    "typed_nil_egress_handler",
 			mutate:  withConnectConfig(withTypedNilEgressHandlers),
 			wantErr: errEgressHandlerRequired,
+		},
+		{
+			name: "nil_idle_strategy_result",
+			mutate: withConnectConfig(func(cfg *client.Config) {
+				cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy { return nil }
+			}),
+			wantErr: "cluster client: NewIdleStrategy returned nil",
 		},
 		{
 			name: "nil_aeron",

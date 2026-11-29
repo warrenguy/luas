@@ -127,7 +127,7 @@ func (client *Client) unlockClient() {
 	client.clientLock.Unlock()
 }
 
-// Connect maps CNC and builds a Client.
+// Connect maps CnC and builds a Client.
 //
 // When Config.UseConductorInvoker is false, a successful Connect starts
 // the conductor goroutine. A failed Connect does not start it.
@@ -135,9 +135,9 @@ func (client *Client) unlockClient() {
 // A fatal conductor error terminates the client. Set Config.ErrorHandler
 // or check [Client.IsTerminating] to see it.
 //
-// ctx bounds CNC ready and driver heartbeat waits only (earlier of
-// [Config.DriverTimeout] and ctx.Deadline()). A successful Client is independent
-// of ctx; callers must Close it. Cancel does not close a live client.
+// ctx bounds only the CnC ready and driver heartbeat waits, together with
+// [Config.DriverTimeout]. The earlier deadline wins. After Connect returns,
+// cancelling ctx does not affect the client. Close the client when done.
 //
 // Returns ctx.Err() when the context is done before connect succeeds. Driver
 // timeout errors apply only while the context remains active.
@@ -147,6 +147,11 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	strategy, err := newConductorIdleStrategy(cfg)
+	if err != nil {
 		return nil, err
 	}
 
@@ -172,7 +177,7 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, err
 	}
 	connected = true
-	client.startConductorLoop(cfg)
+	client.startConductorLoop(strategy)
 	return client, nil
 }
 

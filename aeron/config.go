@@ -44,7 +44,7 @@ type Config struct {
 	// rejects a value at or below KeepAliveInterval.
 	InterServiceTimeout time.Duration
 
-	// IdleSleepDuration is the sleep of the default ConductorIdleStrategy.
+	// IdleSleepDuration is the sleep of the default conductor idle strategy.
 	//
 	// Must be between 0 and 1s. Zero takes the default, 16ms.
 	IdleSleepDuration time.Duration
@@ -128,16 +128,20 @@ type Config struct {
 	// leaves DoWork calls to the caller.
 	UseConductorInvoker bool
 
-	// ConductorIdleStrategy idles the background conductor goroutine.
+	// NewConductorIdleStrategy builds the strategy that idles the background
+	// conductor goroutine.
 	//
 	// Behaviour:
+	//   - Each Connect call runs NewConductorIdleStrategy once. The client keeps
+	//     the result until Close.
+	//   - Return a new strategy on each call. Idle calls on one strategy must
+	//     not run concurrently.
 	//   - Nil makes Connect build a new idlestrategy.NewSleepingMillis of
 	//     IdleSleepDuration for each client.
+	//   - Connect rejects a nil result.
 	//   - Invoker mode ignores this field.
 	//   - An Idle call that outlasts InterServiceTimeout terminates the client.
-	//   - Give each client its own strategy. A strategy does not support
-	//     concurrent Idle calls.
-	ConductorIdleStrategy idlestrategy.IdleStrategy
+	NewConductorIdleStrategy func() idlestrategy.IdleStrategy
 }
 
 func (cfg Config) resourceLingerDuration() time.Duration {

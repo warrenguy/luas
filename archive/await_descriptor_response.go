@@ -6,6 +6,7 @@ import (
 
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/archive/codecs"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 var errNilDescriptorPoller = errors.New(
@@ -24,6 +25,9 @@ var errNilDescriptorPoller = errors.New(
 // The response timeout is Config.ControlResponseTimeout, or ctx.Deadline()
 // when that comes first.
 //
+// idle paces empty polls. Nil uses NewDefaultIdleStrategy. The await resets
+// idle on every exit path.
+//
 // Returns ErrTransportTerminating when aeronClient reports termination.
 //
 // The function does not check the subscription connection. Client methods do.
@@ -31,13 +35,14 @@ func AwaitListRecording(
 	ctx context.Context,
 	aeronClient *aeron.Client,
 	cfg Config,
+	idle idlestrategy.IdleStrategy,
 	pollFn func() int,
 	descriptorPoller *RecordingDescriptorPoller,
 ) error {
 	return awaitListRecording(
 		ctx,
 		aeronClient,
-		cfg,
+		cfg.withIdleStrategy(idle),
 		pollFn,
 		awaitChecks{},
 		descriptorPoller,
