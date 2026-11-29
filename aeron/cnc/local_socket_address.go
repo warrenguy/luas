@@ -15,6 +15,10 @@ const (
 	// ChannelEndpointStatusActive mirrors Java ChannelEndpointStatus.ACTIVE.
 	ChannelEndpointStatusActive int64 = 1
 
+	// ChannelEndpointStatusNoIDAllocated mirrors Java
+	// ChannelEndpointStatus.NO_ID_ALLOCATED.
+	ChannelEndpointStatusNoIDAllocated int64 = -1
+
 	// DriverLocalSocketAddressStatusTypeID mirrors Java
 	// AeronCounters.DRIVER_LOCAL_SOCKET_ADDRESS_STATUS_TYPE_ID.
 	DriverLocalSocketAddressStatusTypeID int32 = 14

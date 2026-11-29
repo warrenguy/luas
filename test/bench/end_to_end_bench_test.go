@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/test/bench/harness"
 )
 
 var (
-	endToEndOfferSink     int64
+	endToEndOfferSink     aeron.OfferResult
 	endToEndPollLength    int
 	endToEndPollFragments int
 	endToEndPollHandler   = harness.PollZeroAllocHandler(&endToEndPollLength)
@@ -25,7 +26,7 @@ func benchmarkEndToEndSendReceive(b *testing.B, payload []byte) {
 	b.ResetTimer()
 	fragmented := harness.IsFragmentedPayload(len(payload))
 	for b.Loop() {
-		var pos int64
+		var pos aeron.OfferResult
 		if fragmented {
 			pos = harness.OfferEndToEndRetryWithTermOverflowReset(b, pub, image, payload)
 		} else {

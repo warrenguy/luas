@@ -129,7 +129,7 @@ func TestAsyncListRecording_model_rapid(t *testing.T) {
 
 			case asyncListOpOffer:
 				handle := model.drawHandle(rt)
-				status := rapid.SampledFrom([]int64{
+				status := rapid.SampledFrom([]aeron.OfferResult{
 					0,
 					aeron.BackPressured,
 					aeron.NotConnected,

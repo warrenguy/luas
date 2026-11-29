@@ -68,7 +68,7 @@ func (p *ConsensusModuleProxy) scratchFor(total int) []byte {
 //
 // The caller must bind the publication and encode into buf before calling.
 // Retry policy is [aeron.OfferAttempts].
-func (p *ConsensusModuleProxy) offerEncoded(buf []byte) int64 {
+func (p *ConsensusModuleProxy) offerEncoded(buf []byte) aeron.OfferResult {
 	return aeron.OfferAttempts(p.publication, buf, aeron.SendAttempts)
 }
 
@@ -84,7 +84,7 @@ func (p *ConsensusModuleProxy) offerEncoded(buf []byte) int64 {
 func (p *ConsensusModuleProxy) publishEncoded(
 	total int,
 	encode func(scratch []byte) bool,
-) int64 {
+) aeron.OfferResult {
 	if p == nil || p.publication == nil {
 		return aeron.Closed
 	}
@@ -106,7 +106,7 @@ func publishFixed[F any](
 	actingVersion uint16,
 	fields F,
 	encode func([]byte, int, uint16, F) (int, bool),
-) int64 {
+) aeron.OfferResult {
 	return p.publishEncoded(total, func(scratch []byte) bool {
 		_, encOK := encode(scratch, 0, actingVersion, fields)
 		return encOK
@@ -125,7 +125,7 @@ func publishFixed[F any](
 //     (does not call Offer)
 //   - NotConnected when encode fails after the length check
 //   - Offer codes from [ConsensusModuleProxy.offerEncoded]
-func (p *ConsensusModuleProxy) PublishServiceAck(fields codecs.ServiceAckFields) int64 {
+func (p *ConsensusModuleProxy) PublishServiceAck(fields codecs.ServiceAckFields) aeron.OfferResult {
 	return publishFixed(
 		p,
 		codecs.ServiceAckEncodedLen(),
@@ -142,7 +142,9 @@ func (p *ConsensusModuleProxy) PublishServiceAck(fields codecs.ServiceAckFields)
 // semantics. Scratch-then-offer. Does not use tryClaim.
 //
 // Returns the same codes as [ConsensusModuleProxy.PublishServiceAck].
-func (p *ConsensusModuleProxy) PublishScheduleTimer(fields codecs.ScheduleTimerFields) int64 {
+func (p *ConsensusModuleProxy) PublishScheduleTimer(
+	fields codecs.ScheduleTimerFields,
+) aeron.OfferResult {
 	return publishFixed(
 		p,
 		codecs.ScheduleTimerEncodedLen(),
@@ -159,7 +161,9 @@ func (p *ConsensusModuleProxy) PublishScheduleTimer(fields codecs.ScheduleTimerF
 // Scratch-then-offer. Does not use tryClaim.
 //
 // Returns the same codes as [ConsensusModuleProxy.PublishServiceAck].
-func (p *ConsensusModuleProxy) PublishCancelTimer(fields codecs.CancelTimerFields) int64 {
+func (p *ConsensusModuleProxy) PublishCancelTimer(
+	fields codecs.CancelTimerFields,
+) aeron.OfferResult {
 	return publishFixed(
 		p,
 		codecs.CancelTimerEncodedLen(),
@@ -176,7 +180,9 @@ func (p *ConsensusModuleProxy) PublishCancelTimer(fields codecs.CancelTimerField
 // semantics. Scratch-then-offer. Does not use tryClaim.
 //
 // Returns the same codes as [ConsensusModuleProxy.PublishServiceAck].
-func (p *ConsensusModuleProxy) PublishCloseSession(fields codecs.CloseSessionFields) int64 {
+func (p *ConsensusModuleProxy) PublishCloseSession(
+	fields codecs.CloseSessionFields,
+) aeron.OfferResult {
 	return publishFixed(
 		p,
 		codecs.CloseSessionEncodedLen(),

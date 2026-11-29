@@ -19,7 +19,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/archive"
 	"github.com/warrenguy/luas/cluster"
 	"github.com/warrenguy/luas/cluster/codecs"
@@ -212,7 +211,7 @@ func (*echoService) SessionMessage(session service.ClientSession, _ int64, paylo
 
 	log.Printf(
 		"cluster-member-service: echo offer failed: %s",
-		aeron.PositionCodeName(result),
+		result.String(),
 	)
 }
 

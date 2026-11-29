@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/archive/codecs"
 	"github.com/warrenguy/luas/archive/codecs/archivewire"
 )
@@ -47,7 +48,7 @@ func (p *Proxy) TryConnect(
 	responseChannel []byte,
 	responseStreamID int32,
 	correlationID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	credentials := p.credentials.EncodedCredentials()
 	wireLen, ok := authConnectRequestWireLen(
 		len(responseChannel),
@@ -71,7 +72,7 @@ func (p *Proxy) TryChallengeResponse(
 	controlSessionID int64,
 	correlationID int64,
 	encodedCredentials []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	wireLen, ok := challengeResponseWireLen(len(encodedCredentials))
 	return p.tryOffer(wireLen, ok, func(dst []byte) (int, bool) {
 		return encodeChallengeResponseRequest(
@@ -87,7 +88,7 @@ func (p *Proxy) TryChallengeResponse(
 func (p *Proxy) TryKeepAlive(
 	controlSessionID int64,
 	correlationID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.KeepAliveRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -102,7 +103,7 @@ func (p *Proxy) TryKeepAlive(
 
 // TryCloseSession encodes CloseSessionRequest (template 3) and offers it once.
 // The wire message carries controlSessionId only; there is no correlation id field.
-func (p *Proxy) TryCloseSession(controlSessionID int64) (int64, bool) {
+func (p *Proxy) TryCloseSession(controlSessionID int64) (aeron.OfferResult, bool) {
 	fields := codecs.CloseSessionRequestFields{
 		ControlSessionID: controlSessionID,
 	}
@@ -122,7 +123,7 @@ func (p *Proxy) TryStartRecording(
 	sourceLocation archivewire.SourceLocation,
 	autoStop archivewire.BooleanType,
 	channel []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.StartRecordingRequest2Fields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -149,7 +150,7 @@ func (p *Proxy) TryExtendRecording(
 	sourceLocation archivewire.SourceLocation,
 	autoStop archivewire.BooleanType,
 	channel []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.ExtendRecordingRequest2Fields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -174,7 +175,7 @@ func (p *Proxy) TryStopRecording(
 	correlationID int64,
 	streamID int32,
 	channel []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.StopRecordingRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -199,7 +200,7 @@ func (p *Proxy) TryReplay(
 	length int64,
 	replayStreamID int32,
 	replayChannel []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.ReplayRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -220,7 +221,7 @@ func (p *Proxy) TryStopReplay(
 	controlSessionID int64,
 	correlationID int64,
 	replaySessionID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.StopReplayRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -242,7 +243,7 @@ func (p *Proxy) TryReplicate(
 	sourceControlStreamID int32,
 	sourceControlChannel []byte,
 	params ReplicationParams,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.ReplicateRequest2Fields{
 		ControlSessionID:     controlSessionID,
 		CorrelationID:        correlationID,
@@ -270,7 +271,7 @@ func (p *Proxy) TryReplicate(
 // it once.
 func (p *Proxy) TryStopReplication(
 	controlSessionID, correlationID, replicationID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.StopReplicationRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -289,7 +290,7 @@ func (p *Proxy) TryListRecording(
 	controlSessionID int64,
 	correlationID int64,
 	recordingID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.ListRecordingRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -309,7 +310,7 @@ func (p *Proxy) TryStopRecordingByIdentity(
 	controlSessionID int64,
 	correlationID int64,
 	recordingID int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.StopRecordingByIdentityRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -330,7 +331,7 @@ func (p *Proxy) TryTruncateRecording(
 	correlationID int64,
 	recordingID int64,
 	position int64,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	fields := codecs.TruncateRecordingRequestFields{
 		ControlSessionID: controlSessionID,
 		CorrelationID:    correlationID,
@@ -349,7 +350,7 @@ func (p *Proxy) tryArchiveWireOffer(
 	blockLength uint16,
 	encode func([]byte, uint16) (int, bool),
 	varLens ...int,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	wireLen, ok := codecs.ArchiveWireMessageLen(blockLength, varLens...)
 	return p.tryOffer(wireLen, ok, func(dst []byte) (int, bool) {
 		return encode(dst, p.actingVersion)
@@ -360,7 +361,7 @@ func (p *Proxy) tryOffer(
 	wireLen int,
 	ok bool,
 	encode func([]byte) (int, bool),
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	if !ok {
 		return 0, false
 	}

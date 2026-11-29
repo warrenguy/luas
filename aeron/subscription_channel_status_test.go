@@ -96,8 +96,9 @@ func TestSubscription_ChannelStatus(t *testing.T) {
 		sub := subscriptionWithChannel(wildcardUDPChannel)
 		require.NoError(t, sub.Close())
 
-		_, err := sub.ChannelStatus()
+		status, err := sub.ChannelStatus()
 		require.EqualError(t, err, "aeron: subscription is closed")
+		require.Equal(t, aeron.ChannelEndpointStatusNoIDAllocated, status)
 	})
 }
 

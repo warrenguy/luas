@@ -8,7 +8,7 @@ const SendAttempts = 3
 
 // OfferWithOffsetPublication offers bytes at an explicit offset and length.
 type OfferWithOffsetPublication interface {
-	OfferWithOffset(buf []byte, offset, length int) int64
+	OfferWithOffset(buf []byte, offset, length int) OfferResult
 }
 
 // OfferAttempts offers every byte of buf. Same as [OfferWithOffsetAttempts] at
@@ -17,32 +17,31 @@ func OfferAttempts(
 	pub OfferWithOffsetPublication,
 	buf []byte,
 	attempts int,
-) int64 {
+) OfferResult {
 	return OfferWithOffsetAttempts(pub, buf, 0, len(buf), attempts)
 }
 
-// OfferWithOffsetAttempts offers buf[offset:offset+length] up to attempts times.
-//
-// Retries only while [IsOfferRetriable] is true (BackPressured, AdminAction,
-// NotConnected). No idle and no Client.DoWork between attempts.
+// OfferWithOffsetAttempts offers buf[offset:offset+length] up to attempts
+// times. It retries only while [OfferResult.IsRetriable] holds. It does not
+// idle or call Client.DoWork between attempts.
 //
 // Returns:
-//   - positive position: success; stop immediately
-//   - non-retriable code: stop immediately
-//   - last retriable code after the budget is spent
-//   - 0 when attempts <= 0 (no Offer calls)
+//   - the first position or code that is not retriable
+//   - the last retriable code once every attempt fails
+//   - 0 when attempts <= 0, without an Offer call
 func OfferWithOffsetAttempts(
 	pub OfferWithOffsetPublication,
 	buf []byte,
 	offset, length int,
 	attempts int,
-) int64 {
-	var position int64
+) OfferResult {
+	var result OfferResult
+
 	for range attempts {
-		position = pub.OfferWithOffset(buf, offset, length)
-		if position > 0 || !IsOfferRetriable(position) {
-			return position
+		result = pub.OfferWithOffset(buf, offset, length)
+		if !result.IsRetriable() {
+			return result
 		}
 	}
-	return position
+	return result
 }

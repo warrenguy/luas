@@ -330,7 +330,7 @@ func TestServiceProxy_publishFailurePaths(t *testing.T) {
 	tests := []struct {
 		name     string
 		setup    func(t *testing.T) *ServiceProxy
-		wantCode int64
+		wantCode aeron.OfferResult
 	}{
 		{
 			name:     "nil receiver",

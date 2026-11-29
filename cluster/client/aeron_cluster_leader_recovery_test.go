@@ -128,19 +128,19 @@ func requireRecoveryCrossSpinUntilConnected(
 func TestAeronCluster_pollLeaderRecovery_crossSpinSucceeds(t *testing.T) {
 	tests := []struct {
 		name         string
-		offerResults []int64
+		offerResults []aeron.OfferResult
 	}{
 		{
 			name:         "backPressured",
-			offerResults: []int64{aeron.BackPressured, aeron.BackPressured, 100},
+			offerResults: []aeron.OfferResult{aeron.BackPressured, aeron.BackPressured, 100},
 		},
 		{
 			name:         "adminAction",
-			offerResults: []int64{aeron.AdminAction, 100},
+			offerResults: []aeron.OfferResult{aeron.AdminAction, 100},
 		},
 		{
 			name:         "backPressuredThenAdminAction",
-			offerResults: []int64{aeron.BackPressured, aeron.AdminAction, 100},
+			offerResults: []aeron.OfferResult{aeron.BackPressured, aeron.AdminAction, 100},
 		},
 	}
 
@@ -156,7 +156,7 @@ func TestAeronCluster_pollLeaderRecovery_crossSpinSucceeds(t *testing.T) {
 func TestAeronCluster_pollLeaderRecovery_zeroWork(t *testing.T) {
 	tests := []struct {
 		name        string
-		offerResult int64
+		offerResult aeron.OfferResult
 	}{
 		{name: "backPressured", offerResult: aeron.BackPressured},
 		{name: "adminAction", offerResult: aeron.AdminAction},

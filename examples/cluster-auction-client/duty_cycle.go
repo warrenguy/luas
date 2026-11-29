@@ -158,7 +158,7 @@ func sendBid(
 	_, err := session.IngressOfferUntilPositive(
 		ctx,
 		offerConfig,
-		func() int64 {
+		func() aeron.OfferResult {
 			return session.Offer(buf[:])
 		},
 	)

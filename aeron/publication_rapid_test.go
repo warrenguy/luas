@@ -25,7 +25,7 @@ func TestPublication_Offer_rapid(t *testing.T) {
 		messageCount := rapid.IntRange(1, 32).Draw(t, "messageCount")
 		shift := logbuffer.PositionBitsToShift(aeron.TestPublicationTermLength)
 
-		var lastPosition int64
+		var lastPosition aeron.OfferResult
 		for i := range messageCount {
 			length := rapid.IntRange(0, maxPayload).Draw(t, fmt.Sprintf("length%d", i))
 			payload := rapid.SliceOfN(rapid.Byte(), length, length).Draw(t, fmt.Sprintf("payload%d", i))
@@ -37,9 +37,9 @@ func TestPublication_Offer_rapid(t *testing.T) {
 			}
 			lastPosition = position
 			aligned := logbuffer.AlignFragmentChunkLength(length)
-			frameStart := aeron.FragmentedMessageStartOffsetForTest(position, shift, aligned)
+			frameStart := aeron.FragmentedMessageStartOffsetForTest(int64(position), shift, aligned)
 
-			termIndex := logbuffer.IndexByPosition(position, shift)
+			termIndex := logbuffer.IndexByPosition(int64(position), shift)
 			termBuf := aeron.PublicationTermBufferForTest(pub, termIndex)
 			frameLength := int(logbuffer.FrameLengthVolatile(termBuf, frameStart))
 			require.Equal(t, length+logbuffer.DataHeaderLength, frameLength)
@@ -61,7 +61,7 @@ func TestPublication_Offer_rapid_nonZeroStart(t *testing.T) {
 		maxPayload := pub.MaxPayloadLengthForTest()
 		messageCount := rapid.IntRange(1, 8).Draw(t, "messageCount")
 
-		var lastPosition int64
+		var lastPosition aeron.OfferResult
 		for i := range messageCount {
 			maxLength := min(maxPayload, 64)
 			length := rapid.IntRange(0, maxLength).Draw(t, fmt.Sprintf("length%d", i))
@@ -75,9 +75,9 @@ func TestPublication_Offer_rapid_nonZeroStart(t *testing.T) {
 			lastPosition = position
 
 			aligned := logbuffer.AlignFragmentChunkLength(length)
-			frameStart := aeron.FragmentedMessageStartOffsetForTest(position, shift, aligned)
+			frameStart := aeron.FragmentedMessageStartOffsetForTest(int64(position), shift, aligned)
 
-			termIndex := logbuffer.IndexByPosition(position, shift)
+			termIndex := logbuffer.IndexByPosition(int64(position), shift)
 			termBuf := aeron.PublicationTermBufferForTest(pub, termIndex)
 			frameLength := int(logbuffer.FrameLengthVolatile(termBuf, frameStart))
 			require.Equal(t, length+logbuffer.DataHeaderLength, frameLength)
@@ -159,7 +159,7 @@ func TestPublication_Offer_rapid_fragmented(t *testing.T) {
 		maxMessage := pub.MaxMessageLengthForTest()
 		messageCount := rapid.IntRange(1, 8).Draw(t, "messageCount")
 
-		var lastPosition int64
+		var lastPosition aeron.OfferResult
 		type termReadCursor struct {
 			termCount int32
 			offset    int
@@ -294,9 +294,14 @@ func TestPublication_Offer_lengthRule_rapid(t *testing.T) {
 		length, oversized := drawOfferLength(t, pub.MaxPayloadLength(), pub.MaxMessageLength())
 		payload := make([]byte, length)
 		if oversized {
-			requireRejectedOfferLeavesTermClean(t, pub, aeron.UnsupportedMessageLength, func() int64 {
-				return pub.Offer(payload)
-			})
+			requireRejectedOfferLeavesTermClean(
+				t,
+				pub,
+				aeron.UnsupportedMessageLength,
+				func() aeron.OfferResult {
+					return pub.Offer(payload)
+				},
+			)
 			return
 		}
 		require.NotEqual(t, aeron.UnsupportedMessageLength, pub.Offer(payload), "length=%d", length)
@@ -377,7 +382,7 @@ func TestOfferVariants_matchConcatenatedOffer_rapid(t *testing.T) {
 
 			// Both publications retry AdminAction together, so a step also
 			// covers term-end padding and rotation.
-			var want int64
+			var want aeron.OfferResult
 			for {
 				recorder.frames = recorder.frames[:0]
 				want = reference.OfferWithOffset(payload, 0, length)

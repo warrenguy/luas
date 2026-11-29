@@ -31,7 +31,7 @@ type dutyService struct {
 	reply     []byte
 	messages  int
 	timers    int
-	lastOffer int64
+	lastOffer aeron.OfferResult
 }
 
 func (s *dutyService) Start(cluster Cluster) error {
@@ -193,7 +193,7 @@ func testServiceLogZeroAllocs(t *testing.T, role codecs.Role) {
 	require.NoError(t, agent.ServiceFailure())
 }
 
-func dutyOfferOK(role codecs.Role, result int64) bool {
+func dutyOfferOK(role codecs.Role, result aeron.OfferResult) bool {
 	if role == codecs.RoleLeader {
 		return result > MockedOffer
 	}

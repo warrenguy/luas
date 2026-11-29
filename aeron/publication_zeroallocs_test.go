@@ -10,7 +10,8 @@ import (
 
 var (
 	testOfferPayload = [64]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
-	pubSink          int64
+	pubSink          aeron.OfferResult
+	pubValueSink     int64
 
 	// testFragmentedOfferPayload spans two frames at the fixture MTU.
 	testFragmentedOfferPayload = [2048]byte{1, 2, 3, 4, 5, 6, 7, 8}
@@ -53,7 +54,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 			name:  "OfferWithReservedValue",
 			setup: setupZeroAllocPublication,
 			fn: func(pub *aeron.Publication) {
-				pubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				pubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return pub.OfferWithReservedValue(
 						testOfferPayload[:],
 						0,
@@ -70,7 +71,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 				// payload is a stack copy. The row fails if a part escapes.
 				payload := testOfferPayload
 				parts := [2][]byte{payload[:8], payload[8:]}
-				pubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				pubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return pub.OfferVector(parts[:], nil)
 				})
 			},
@@ -84,7 +85,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 					testFragmentedOfferPayload[8:1400],
 					testFragmentedOfferPayload[1400:],
 				}
-				pubSink = aeron.RetryOnAdminActionForTest(func() int64 {
+				pubSink = aeron.RetryOnAdminActionForTest(func() aeron.OfferResult {
 					return pub.OfferVector(parts[:], testReservedValueSupplier)
 				})
 			},
@@ -121,7 +122,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 			name:  "Position",
 			setup: setupZeroAllocPublication,
 			fn: func(pub *aeron.Publication) {
-				pubSink = pub.Position()
+				pubValueSink = pub.Position()
 			},
 		},
 		{
@@ -129,7 +130,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 			setup: setupZeroAllocPublication,
 			fn: func(pub *aeron.Publication) {
 				if pub.IsConnected() {
-					pubSink = 1
+					pubValueSink = 1
 				}
 			},
 		},
@@ -137,14 +138,14 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 			name:  "PositionLimit",
 			setup: setupZeroAllocPublication,
 			fn: func(pub *aeron.Publication) {
-				pubSink = pub.PositionLimit()
+				pubValueSink = pub.PositionLimit()
 			},
 		},
 		{
 			name:  "AvailableWindow",
 			setup: setupZeroAllocPublication,
 			fn: func(pub *aeron.Publication) {
-				pubSink = pub.AvailableWindow()
+				pubValueSink = pub.AvailableWindow()
 			},
 		},
 		{
@@ -155,7 +156,7 @@ func TestPublication_Offer_ZeroAllocs(t *testing.T) {
 				if err != nil {
 					panic(err)
 				}
-				pubSink = status
+				pubValueSink = status
 			},
 		},
 	}

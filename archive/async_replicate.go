@@ -103,12 +103,12 @@ func (client *Client) NewAsyncReplicate(
 //
 // Returns:
 //   - true, nil: the publication accepted the offer
-//   - false, nil: retriable (IsIngressRetriable). Offer again on a later
-//     call. A nil, closed, or responded handle also returns false, nil
+//   - false, nil: a busy result ([aeron.OfferResult.IsBusy]). Offer again on a
+//     later call. A nil, closed, or responded handle also returns false, nil
 //     without an offer
 //   - false, err: params fail validation. err wraps
 //     ErrInvalidReplicationParams. The handle does not offer
-//   - false, err: any !IsIngressRetriable result as ControlTerminalError,
+//   - false, err: any result that is not busy, as ControlTerminalError,
 //     including NotConnected and encode failure (Status == 0)
 func (a *AsyncReplicate) TryOffer() (bool, error) {
 	if a == nil || !a.request.canOffer() {

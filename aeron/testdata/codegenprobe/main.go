@@ -9,14 +9,14 @@ import (
 )
 
 type publisher interface {
-	OfferWithOffset(buffer []byte, offset, length int) int64
+	OfferWithOffset(buffer []byte, offset, length int) aeron.OfferResult
 	OfferWithReservedValue(
 		buffer []byte,
 		offset int,
 		length int,
 		supplier aeron.ReservedValueSupplier,
-	) int64
-	TryClaim(length int) (termIndex, frameOffset int, position int64, err error)
+	) aeron.OfferResult
+	TryClaim(length int) (termIndex, frameOffset int, result aeron.OfferResult, err error)
 	Commit(termIndex, frameOffset int) error
 	Abort(termIndex, frameOffset int) error
 }

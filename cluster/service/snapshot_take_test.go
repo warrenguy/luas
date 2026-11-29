@@ -416,7 +416,7 @@ func TestSnapshotTake_okAloneDoesNotComplete(t *testing.T) {
 
 func TestSnapshotTake_backPressureClears(t *testing.T) {
 	h := newTakeHarness(t, &snapshotRecordingService{write: []byte("b")})
-	h.fake.rowOffers = []int64{0, aeron.BackPressured, aeron.AdminAction}
+	h.fake.rowOffers = []aeron.OfferResult{0, aeron.BackPressured, aeron.AdminAction}
 	h.log.termEvent(t, clusterwire.ClusterTimeUnit_NANOS, 0)
 	h.log.sessionOpen(t, 1, "aeron:ipc", "")
 	h.log.snapshot(t, 1)
@@ -551,7 +551,7 @@ func TestSnapshotTake_brokenState(t *testing.T) {
 		{
 			name: "sessionMissing",
 			setup: func(f *SnapshotTakeFake) {
-				f.rowOffers = []int64{aeron.BackPressured}
+				f.rowOffers = []aeron.OfferResult{aeron.BackPressured}
 			},
 			state:   takeWriting,
 			corrupt: func(a *Agent) { delete(a.sessions, 7) },
@@ -640,7 +640,7 @@ func TestSnapshotTake_closeDuringTake(t *testing.T) {
 		{
 			name: "writing",
 			setup: func(f *SnapshotTakeFake) {
-				f.rowOffers = []int64{aeron.BackPressured}
+				f.rowOffers = []aeron.OfferResult{aeron.BackPressured}
 			},
 			state: takeWriting,
 		},
@@ -848,7 +848,7 @@ func TestSnapshotTake_failures(t *testing.T) {
 		{
 			name: "terminalRowOffer",
 			setup: func(_ testing.TB, h *takeHarness) {
-				h.fake.rowOffers = []int64{aeron.MaxPositionExceeded}
+				h.fake.rowOffers = []aeron.OfferResult{aeron.MaxPositionExceeded}
 			},
 			cause: ErrSnapshotWrite,
 		},
@@ -867,7 +867,7 @@ func TestSnapshotTake_failures(t *testing.T) {
 			name: "earlyStopWhileWriting",
 			setup: func(_ testing.TB, h *takeHarness) {
 				h.fake.stopEarly = true
-				h.fake.rowOffers = []int64{aeron.BackPressured}
+				h.fake.rowOffers = []aeron.OfferResult{aeron.BackPressured}
 			},
 			cause: ErrSnapshotWrite,
 		},

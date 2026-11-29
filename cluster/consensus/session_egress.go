@@ -376,14 +376,15 @@ func (a *Agent) pollEgressEventPublication(e *egressEvent) (ready, terminal bool
 //
 // Behaviour:
 //   - A successful send clears the okPending entry. The session stays open.
-//   - A retriable offer holds the entry for the next tick. A permanently
-//     NotConnected publication holds forever under IsOfferRetriable. No
-//     deadline walks okPending.
+//   - A retriable offer holds the entry for the next tick. A publication that
+//     stays NotConnected holds its entry forever, because
+//     [aeron.OfferResult.IsRetriable] holds for NotConnected. okPendingWork
+//     does not time out an entry.
 //   - A terminal offer (Closed, MaxPositionExceeded) releases the dead egress
 //     handle and clears the okPending entry. The session stays open in the
 //     registry because SessionOpenEvent is already on the log.
 //
-// Returns: work units for successful OK sends and terminal clear/release.
+// Returns: work units for successful OK sends and terminal releases.
 func (a *Agent) okPendingWork() int {
 	if len(a.sessions.okPending) == 0 {
 		return 0
@@ -526,7 +527,7 @@ func (a *Agent) offerEgressScratch(pub *aeron.Publication, end int) sendOutcome 
 	if position > 0 {
 		return sendOutcomeSent
 	}
-	if aeron.IsOfferRetriable(position) {
+	if position.IsRetriable() {
 		return sendOutcomeRetriable
 	}
 	return sendOutcomeTerminal

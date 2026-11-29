@@ -48,7 +48,7 @@ func TestClusterModule_replaysOwnRecordingAfterRestart(t *testing.T) {
 			[]byte("replay-induction"),
 		)
 		require.Positive(t, pos, "AppendMessage %d failed code=%d:\n%s", i, pos, set.State())
-		appendPos = pos
+		appendPos = int64(pos)
 	}
 
 	const commitBound = 60 * time.Second

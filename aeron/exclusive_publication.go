@@ -150,30 +150,28 @@ func (ep *ExclusivePublication) MaxMessageLength() int {
 	return ep.maxMessageLength
 }
 
-// Offer publishes a message from buffer. Unfragmented payloads fit one DATA
-// frame. Larger payloads up to maxMessageLength split into fragments.
+// Offer publishes buffer as one message. A payload above maxPayloadLength
+// splits into fragments, up to maxMessageLength.
 //
-// Returns a new stream position (>0) or a negative status code (see
-// publication_codes.go).
-//
-// See also PositionCodeName, IsOfferRetriable.
-func (ep *ExclusivePublication) Offer(buffer []byte) int64 {
+// Returns the new stream position (>0) or a negative [OfferResult] code.
+func (ep *ExclusivePublication) Offer(buffer []byte) OfferResult {
 	return ep.OfferWithOffset(buffer, 0, len(buffer))
 }
 
-// OfferWithOffset publishes length bytes from buffer[offset:offset+length].
-// It is OfferWithReservedValue with a nil supplier.
+// OfferWithOffset publishes buffer[offset:offset+length] as one message. It
+// is OfferWithReservedValue with a nil supplier.
 //
-// Negative length or invalid offset/length bounds panic (Java
-// IllegalArgumentException).
+// A length up to maxPayloadLength takes one DATA frame. A longer length up to
+// maxMessageLength splits into BEGIN, middle, and END fragments. Any other
+// length returns UnsupportedMessageLength without a limit read.
 //
-// length <= maxPayloadLength uses a single DATA frame. Larger payloads up to
-// maxMessageLength split across BEGIN, middle, and END fragments.
-//
-// Any other length returns UnsupportedMessageLength without a limit read.
-//
-// See also PositionCodeName, IsOfferRetriable.
-func (ep *ExclusivePublication) OfferWithOffset(buffer []byte, offset, length int) int64 {
+// Panics on a negative length or out-of-range bounds, as Java throws
+// IllegalArgumentException.
+func (ep *ExclusivePublication) OfferWithOffset(
+	buffer []byte,
+	offset int,
+	length int,
+) OfferResult {
 	// The unfragmented success path stays in this one function and does not
 	// call a helper. It repeats the offerMessage reservation. A change to one
 	// must change the other.
@@ -235,7 +233,7 @@ func (ep *ExclusivePublication) OfferWithOffset(buffer []byte, offset, length in
 	atomicbuffer.Wrap(frame).PutInt32Release(logbuffer.OffsetFrameLength, frameLength)
 
 	ep.termOffset = resultingOffset
-	return position
+	return OfferResult(position)
 }
 
 // OfferWithReservedValue publishes length bytes from
@@ -254,7 +252,7 @@ func (ep *ExclusivePublication) OfferWithReservedValue(
 	offset int,
 	length int,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	// The unsigned compares reject negative values too. A closed publication
 	// returns Closed before the bounds panic. offerMessage runs the closed
 	// check once the bounds pass.
@@ -287,7 +285,7 @@ func (ep *ExclusivePublication) OfferWithReservedValue(
 func (ep *ExclusivePublication) OfferVector(
 	vectors [][]byte,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	payload := newOfferPayload(vectors)
 	return ep.offerMessage(&payload, supplier)
 }
@@ -298,7 +296,7 @@ func (ep *ExclusivePublication) OfferVector(
 func (ep *ExclusivePublication) offerMessage(
 	payload *offerPayload,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	// Repeats the OfferWithOffset reservation. A change to one must change the
 	// other.
 	//
@@ -364,35 +362,26 @@ func (ep *ExclusivePublication) offerMessage(
 	}
 
 	ep.termOffset = resultingOffset
-	return position
+	return OfferResult(position)
 }
 
-// TryClaim reserves aligned space for an unfragmented message.
+// TryClaim reserves aligned space for one unfragmented message.
 //
-// Caller contract:
-//
-//  1. err != nil: length is invalid (negative or exceeds maxPayloadLength).
-//     Must not retry (Java IllegalArgumentException).
-//  2. position > 0: claim succeeded. Fill the reserved frame, then Commit or
-//     Abort with the returned termIndex and frameOffset. Commit/Abort must use
-//     these values, not the currently active term. termIndex selects the claim
-//     partition until BufferClaim consolidates the API.
-//  3. position < 0: operational status (publication_codes.go):
-//     - BackPressured, NotConnected: retry after an idle strategy
-//     - AdminAction: retry immediately in a tight loop
-//     - Closed, MaxPositionExceeded: stop publishing on this handle
-//
-// See also PositionCodeName, IsOfferRetriable.
-//
-// Typical retry loop: return on err != nil; return on success or a terminal
-// status. For transport-level retries use IsOfferRetriable with DoWork between
-// attempts. After BackPressured or NotConnected, pace with an idle strategy.
-// Only AdminAction may use an inner tight spin before the outer loop.
-//
-// length > maxPayloadLength returns a Go error, not UnsupportedMessageLength (-6).
+// Returns:
+//   - err != nil: length is negative or exceeds maxPayloadLength. Do not
+//     retry. TryClaim never returns UnsupportedMessageLength.
+//   - result > 0: the claim holds. Fill the frame, then call Commit or Abort
+//     with the returned termIndex and frameOffset, not the active term.
+//   - BackPressured or NotConnected: retry after an idle strategy
+//   - AdminAction: retry at once
+//   - Closed or MaxPositionExceeded: stop publishing on this handle
 func (ep *ExclusivePublication) TryClaim(
 	length int,
-) (termIndex, frameOffset int, position int64, err error) {
+) (
+	termIndex, frameOffset int,
+	result OfferResult,
+	err error,
+) {
 	// Repeats the OfferWithOffset reservation. A change to one must change the
 	// other.
 	if ep.IsClosed() {
@@ -408,7 +397,7 @@ func (ep *ExclusivePublication) TryClaim(
 
 	limit := ep.publicationLimit.Get()
 	termBeginPosition := ep.termBeginPosition
-	position = termBeginPosition + int64(ep.termOffset)
+	position := termBeginPosition + int64(ep.termOffset)
 	if position >= limit {
 		status := backPressureStatusForLog(
 			ep.meta,
@@ -439,7 +428,7 @@ func (ep *ExclusivePublication) TryClaim(
 	ep.headerWriter.WriteHeader(frame, termOffset, dataFrameLength(length), termID)
 
 	ep.termOffset = resultingOffset
-	return ep.activePartitionIndex, termOffset, position, nil
+	return ep.activePartitionIndex, termOffset, OfferResult(position), nil
 }
 
 // Commit publishes an in-flight claim on the termIndex partition from TryClaim.
@@ -501,12 +490,12 @@ func (ep *ExclusivePublication) TermBuffer(termIndex int) atomicbuffer.AtomicBuf
 // advances cache and meta tail via PutInt64Release on Offer/TryClaim.
 func (ep *ExclusivePublication) Position() int64 {
 	if ep.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	rawTail, err := logbuffer.RawTailVolatile(ep.meta)
 	if err != nil {
-		return Closed
+		return int64(Closed)
 	}
 
 	termID := logbuffer.TermID(rawTail)
@@ -522,11 +511,11 @@ func (ep *ExclusivePublication) Position() int64 {
 // PositionLimit returns the publication-limit counter or Closed (-4).
 func (ep *ExclusivePublication) PositionLimit() int64 {
 	if ep.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	if err := exclusivePublicationCounterValueError(ep, ep.publicationLimit.CounterID()); err != nil {
-		return Closed
+		return int64(Closed)
 	}
 	return ep.publicationLimit.Get()
 }
@@ -536,12 +525,13 @@ func (ep *ExclusivePublication) IsConnected() bool {
 	return !ep.IsClosed() && logbuffer.IsConnectedVolatile(ep.meta) != 0
 }
 
-// ChannelStatus reads the driver channel-status counter.
-//
-// IPC publications omit the counter; NullCounterID reports ChannelEndpointStatusActive.
+// ChannelStatus reads the driver channel-status counter. An IPC publication
+// has no counter and reports ChannelEndpointStatusActive. A closed
+// publication returns ChannelEndpointStatusNoIDAllocated and an error. Use
+// the status only when the error is nil.
 func (ep *ExclusivePublication) ChannelStatus() (int64, error) {
 	if ep.IsClosed() {
-		return Closed, errExclusivePublicationClosed
+		return ChannelEndpointStatusNoIDAllocated, errExclusivePublicationClosed
 	}
 	if ep.channelStatusCounterID == cnc.NullCounterID {
 		return ChannelEndpointStatusActive, nil
@@ -581,7 +571,7 @@ func (ep *ExclusivePublication) counterValue(counterID int32) (int64, error) {
 // AvailableWindow returns positionLimit - position, or a negative status code.
 func (ep *ExclusivePublication) AvailableWindow() int64 {
 	if ep.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	positionLimit := ep.PositionLimit()
@@ -626,7 +616,10 @@ func (ep *ExclusivePublication) markClosed() error {
 //
 // The fragmented path calls it. OfferWithOffset, offerMessage and TryClaim
 // repeat the same checks inline, so their success paths do not call a helper.
-func (ep *ExclusivePublication) checkPublicationLimit(reservationSpan, messageLength int) int64 {
+func (ep *ExclusivePublication) checkPublicationLimit(
+	reservationSpan int,
+	messageLength int,
+) OfferResult {
 	limit := ep.publicationLimit.Get()
 	position := ep.termBeginPosition + int64(ep.termOffset)
 
@@ -651,7 +644,7 @@ func (ep *ExclusivePublication) checkPublicationLimit(reservationSpan, messageLe
 // repeat the same steps inline, so their success paths do not call a helper.
 func (ep *ExclusivePublication) reserveExclusiveSpace(alignedLength int) (
 	reservedPosition int64,
-	status int64,
+	status OfferResult,
 ) {
 	startOffset := ep.termOffset
 
@@ -677,7 +670,10 @@ func (ep *ExclusivePublication) reserveExclusiveSpace(alignedLength int) (
 // MaxPositionExceeded branch does not run today. It stays because Java
 // ExclusivePublication.newPosition also checks the max position before it
 // rotates.
-func (ep *ExclusivePublication) rotateAtTermEnd(startOffset int, reservedPosition int64) int64 {
+func (ep *ExclusivePublication) rotateAtTermEnd(
+	startOffset int,
+	reservedPosition int64,
+) OfferResult {
 	termBuf := ep.termBuffers[ep.activePartitionIndex]
 	endStatus := ep.handleEndOfLog(
 		termBuf,
@@ -702,7 +698,7 @@ func (ep *ExclusivePublication) rotateAtTermEnd(startOffset int, reservedPositio
 func (ep *ExclusivePublication) appendFragmentedMessage(
 	payload *offerPayload,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	length := payload.length
 	framedLength := logbuffer.ComputeFragmentedFrameLength(length, ep.maxPayloadLength)
 	if status := ep.checkPublicationLimit(framedLength, length); status != 0 {
@@ -738,7 +734,7 @@ func (ep *ExclusivePublication) appendFragmentedMessage(
 	}
 
 	ep.termOffset += framedLength
-	return reservedPosition
+	return OfferResult(reservedPosition)
 }
 
 // bindActivePartition makes partition the active partition. It caches the
@@ -772,7 +768,7 @@ func (ep *ExclusivePublication) handleEndOfLog(
 	termID int32,
 	termOffset int,
 	reservedPosition int64,
-) int64 {
+) OfferResult {
 	if termOffset < termLength {
 		//nolint:gosec // G115: CheckTermLength caps termLength at TermMaxLength, 1<<30
 		paddingLength := int32(termLength - termOffset)

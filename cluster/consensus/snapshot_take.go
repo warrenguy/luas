@@ -95,7 +95,7 @@ type SnapshotRecordingControl interface {
 // SnapshotPublication is the module snapshot publication.
 // *aeron.ExclusivePublication satisfies it.
 type SnapshotPublication interface {
-	Offer(buffer []byte) int64
+	Offer(buffer []byte) aeron.OfferResult
 	Position() int64
 	SessionID() int32
 	Close() error
@@ -460,7 +460,7 @@ func (a *Agent) writeSnapshot(take *snapshotTake, nowNs int64) (bool, error) {
 			take.nextRow++
 			take.deadlineNs = nowNs + take.responseTimeoutNs
 			continue
-		case !aeron.IsOfferRetriable(result):
+		case !result.IsRetriable():
 			return false, fmt.Errorf("%w: row offer code %d", errSnapshotWrite, result)
 		case nowNs >= take.deadlineNs:
 			return false, fmt.Errorf("%w: row offer timed out", errSnapshotWrite)

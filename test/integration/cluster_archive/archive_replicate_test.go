@@ -157,21 +157,23 @@ func (env *archiveReplicateEnv) offerUntil(
 ) int64 {
 	t.Helper()
 
-	var position int64
+	var result aeron.OfferResult
 	for range messages {
 		env.pollUntil(t, "source offer", func() bool {
-			position = pub.Offer([]byte("replicated"))
-			if position > 0 {
+			result = pub.Offer([]byte("replicated"))
+			if result > 0 {
 				return true
 			}
 			require.True(
 				t,
-				aeron.IsOfferRetriable(position),
-				"source offer: "+aeron.PositionCodeName(position),
+				result.IsRetriable(),
+				"source offer: "+result.String(),
 			)
 			return false
 		})
 	}
+
+	position := int64(result)
 	counters, err := env.source.aeron.CountersReader()
 	require.NoError(t, err)
 	env.pollUntil(t, "source recording position "+strconv.FormatInt(position, 10), func() bool {

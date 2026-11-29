@@ -96,7 +96,7 @@ func TestLogPublisher_AppendSessionOpen_lengthBounds_rapid(t *testing.T) {
 		)
 
 		if !accept {
-			require.Equal(rt, int64(aeron.UnsupportedMessageLength), pos)
+			require.Equal(rt, aeron.UnsupportedMessageLength, pos)
 			require.Equal(rt, pre, p.Position())
 			return
 		}

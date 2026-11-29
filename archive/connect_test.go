@@ -694,7 +694,7 @@ func TestClient_ownedClientFaultClosesSession(t *testing.T) {
 				pos, err := fixture.session.ControlOfferUntilPositive(
 					t.Context(),
 					ControlOfferConfig{IdleStrategy: idlestrategy.NoOp},
-					func() int64 {
+					func() aeron.OfferResult {
 						offers++
 						return aeron.BackPressured
 					},

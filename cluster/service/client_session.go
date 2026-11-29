@@ -12,12 +12,12 @@ import (
 
 // MockedOffer is the Offer result on a member that is not the leader.
 // Matches upstream ClientSession.MOCKED_OFFER.
-const MockedOffer int64 = 1
+const MockedOffer aeron.OfferResult = 1
 
 // LifecycleRefused is the [ClientSession.Offer] result inside Start,
-// RoleChange, DoBackgroundWork, or Terminate. aeron.IsOfferRetriable reports
-// false for this code.
-const LifecycleRefused int64 = -7
+// RoleChange, DoBackgroundWork, or Terminate. [aeron.OfferResult.IsRetriable]
+// reports false for this code.
+const LifecycleRefused aeron.OfferResult = -7
 
 // ClientSession is one open client session in the service registry.
 //
@@ -62,7 +62,7 @@ type ClientSession interface {
 	// publication. A leader join after an election re-adds it. A startup
 	// join does not. Offer returns aeron.NotConnected until that add
 	// completes.
-	Offer(payload []byte) int64
+	Offer(payload []byte) aeron.OfferResult
 
 	// Close asks the consensus module to close this session. Same as
 	// [Cluster.CloseClientSession] with this id.
@@ -136,7 +136,7 @@ func (s *containerClientSession) EncodedPrincipal() []byte {
 }
 
 // Offer implements [ClientSession.Offer].
-func (s *containerClientSession) Offer(payload []byte) int64 {
+func (s *containerClientSession) Offer(payload []byte) aeron.OfferResult {
 	return s.agent.offerEgress(s, payload)
 }
 
@@ -424,7 +424,7 @@ func closeResponsePublication(session *containerClientSession) {
 //
 // Returns the [ClientSession.Offer] codes. Does not mark a failure on any
 // result.
-func (a *Agent) offerEgress(session *containerClientSession, payload []byte) int64 {
+func (a *Agent) offerEgress(session *containerClientSession, payload []byte) aeron.OfferResult {
 	if a.refuseInsideLifecycleCall(refusedOffer) {
 		return LifecycleRefused
 	}

@@ -25,7 +25,7 @@ var archiveProxyTestResponseChannelBytes = []byte(archiveProxyTestResponseChanne
 
 type stubControlPublication struct {
 	offerPosition int64
-	offerResult   int64
+	offerResult   aeron.OfferResult
 	offered       [][]byte
 	maxMsgLen     int
 	closed        bool
@@ -43,7 +43,7 @@ func newTestProxy(cfg Config) (*stubControlPublication, *Proxy) {
 	return pub, NewProxy(pub, cfg)
 }
 
-func (publication *stubControlPublication) Offer(buffer []byte) int64 {
+func (publication *stubControlPublication) Offer(buffer []byte) aeron.OfferResult {
 	publication.offered = append(
 		publication.offered,
 		bytes.Clone(buffer),
@@ -52,7 +52,7 @@ func (publication *stubControlPublication) Offer(buffer []byte) int64 {
 		return publication.offerResult
 	}
 	publication.offerPosition += int64(len(buffer))
-	return publication.offerPosition
+	return aeron.OfferResult(publication.offerPosition)
 }
 
 func (publication *stubControlPublication) IsConnected() bool { return true }
@@ -125,7 +125,7 @@ func TestProxy_TryConnect_wireTemplateAndLength(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.AuthConnectRequestFields](
 		t,
@@ -284,7 +284,7 @@ func TestProxy_TryStartRecording_fieldValuesOnWire(t *testing.T) {
 			require.True(t, ok)
 
 			wire := pub.lastOffer()
-			require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+			require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 			fields := requireProxyWireFields[codecs.StartRecordingRequest2Fields](
 				t,
@@ -325,7 +325,7 @@ func TestProxy_TryExtendRecording_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.ExtendRecordingRequest2Fields](
 		t,
@@ -362,7 +362,7 @@ func TestProxy_TryStopRecording_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.StopRecordingRequestFields](
 		t,
@@ -394,7 +394,7 @@ func TestProxy_TryListRecording_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.ListRecordingRequestFields](
 		t,
@@ -422,7 +422,7 @@ func TestProxy_TryStopRecordingByIdentity_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.StopRecordingByIdentityRequestFields](
 		t,
@@ -462,7 +462,7 @@ func TestProxy_TryReplay_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.ReplayRequestFields](
 		t,
@@ -498,7 +498,7 @@ func TestProxy_TryStopReplay_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.StopReplayRequestFields](
 		t,
@@ -593,7 +593,7 @@ func TestProxy_TryReplicate_fieldValuesOnWire(t *testing.T) {
 			require.True(t, ok)
 
 			wire := pub.lastOffer()
-			require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+			require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 			fields := requireProxyWireFields[codecs.ReplicateRequest2Fields](
 				t,
@@ -625,7 +625,7 @@ func TestProxy_TryStopReplication_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.StopReplicationRequestFields](
 		t,
@@ -660,7 +660,7 @@ func TestProxy_TryTruncateRecording_fieldValuesOnWire(t *testing.T) {
 	require.True(t, ok)
 
 	wire := pub.lastOffer()
-	require.Equal(t, archiveProxyTestOfferPosition+int64(len(wire)), pos)
+	require.Equal(t, aeron.OfferResult(archiveProxyTestOfferPosition+int64(len(wire))), pos)
 
 	fields := requireProxyWireFields[codecs.TruncateRecordingRequestFields](
 		t,
@@ -716,7 +716,7 @@ func TestProxy_TryChallengeResponse_clearsWireBufferSlackBetweenEncodes(t *testi
 func TestProxy_tryOffer_negativeOfferCodes(t *testing.T) {
 	cases := []struct {
 		name        string
-		offerResult int64
+		offerResult aeron.OfferResult
 	}{
 		{name: "back_pressured", offerResult: aeron.BackPressured},
 		{name: "admin_action", offerResult: aeron.AdminAction},
@@ -754,17 +754,17 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 	cases := []struct {
 		name  string
 		cfg   Config
-		offer func(proxy *Proxy) (int64, bool)
+		offer func(proxy *Proxy) (aeron.OfferResult, bool)
 	}{
 		{
 			name: "try_connect_response_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryConnect(oversized, archiveProxyTestResponseStreamID, 1)
 			},
 		},
 		{
 			name: "try_challenge_response_credentials",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryChallengeResponse(1, 2, oversized)
 			},
 		},
@@ -773,7 +773,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 			cfg: Config{
 				CredentialsSupplier: stubCredentialsSupplier{encoded: oversized},
 			},
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryConnect(
 					archiveProxyTestResponseChannelBytes,
 					archiveProxyTestResponseStreamID,
@@ -783,7 +783,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 		},
 		{
 			name: "try_start_recording_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryStartRecording(
 					controlResponseTestControlSessionID,
 					archiveProxyTestCorrelationID,
@@ -796,7 +796,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 		},
 		{
 			name: "try_stop_recording_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryStopRecording(
 					controlResponseTestControlSessionID,
 					archiveProxyTestCorrelationID,
@@ -807,7 +807,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 		},
 		{
 			name: "try_extend_recording_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryExtendRecording(
 					controlResponseTestControlSessionID,
 					archiveProxyTestCorrelationID,
@@ -821,7 +821,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 		},
 		{
 			name: "try_replay_replay_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				return proxy.TryReplay(
 					controlResponseTestControlSessionID,
 					archiveProxyTestCorrelationID,
@@ -835,7 +835,7 @@ func TestProxy_encodePreflightFailure(t *testing.T) {
 		},
 		{
 			name: "try_replicate_source_response_channel",
-			offer: func(proxy *Proxy) (int64, bool) {
+			offer: func(proxy *Proxy) (aeron.OfferResult, bool) {
 				params := NewReplicationParams()
 				params.SourceResponseChannel = oversized
 				return proxy.TryReplicate(

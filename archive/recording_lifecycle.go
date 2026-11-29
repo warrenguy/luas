@@ -39,7 +39,7 @@ func (client *Client) sessionControlOps(pollFn func() int) archiveControlOps {
 
 func (ops archiveControlOps) offerAndAwait(
 	ctx context.Context,
-	offer func(correlationID int64) (int64, bool),
+	offer func(correlationID int64) (aeron.OfferResult, bool),
 ) (codecs.ControlResponseFields, error) {
 	correlationID := ops.aeronClient.NextCorrelationID()
 	return offerAndAwaitControlRequest(
@@ -49,7 +49,7 @@ func (ops archiveControlOps) offerAndAwait(
 		ops.poll,
 		ops.checks,
 		ops.responsePoller,
-		func() (int64, bool) { return offer(correlationID) },
+		func() (aeron.OfferResult, bool) { return offer(correlationID) },
 		ops.controlSessionID,
 		correlationID,
 	)
@@ -64,7 +64,7 @@ func (ops archiveControlOps) startRecording(
 	autoStop archivewire.BooleanType,
 	channel []byte,
 ) (int64, error) {
-	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryStartRecording(
 			ops.controlSessionID,
 			correlationID,
@@ -87,7 +87,7 @@ func (ops archiveControlOps) stopRecording(
 	streamID int32,
 	channel []byte,
 ) error {
-	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryStopRecording(
 			ops.controlSessionID,
 			correlationID,
@@ -105,7 +105,7 @@ func (ops archiveControlOps) stopRecordingByIdentity(
 	ctx context.Context,
 	recordingID int64,
 ) (bool, error) {
-	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryStopRecordingByIdentity(
 			ops.controlSessionID,
 			correlationID,
@@ -128,7 +128,7 @@ func (ops archiveControlOps) startReplay(
 	replayStreamID int32,
 	replayChannel []byte,
 ) (int64, error) {
-	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryReplay(
 			ops.controlSessionID,
 			correlationID,
@@ -148,7 +148,7 @@ func (ops archiveControlOps) startReplay(
 // stopReplay offers a StopReplayRequest and blocks until the archive replies with a
 // matching OK ControlResponse.
 func (ops archiveControlOps) stopReplay(ctx context.Context, replaySessionID int64) error {
-	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	_, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryStopReplay(
 			ops.controlSessionID,
 			correlationID,
@@ -166,7 +166,7 @@ func (ops archiveControlOps) truncateRecording(
 	recordingID int64,
 	position int64,
 ) (int64, error) {
-	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (int64, bool) {
+	fields, err := ops.offerAndAwait(ctx, func(correlationID int64) (aeron.OfferResult, bool) {
 		return ops.proxy.TryTruncateRecording(
 			ops.controlSessionID,
 			correlationID,
@@ -198,7 +198,7 @@ func (ops archiveControlOps) listRecording(
 		ops.poll,
 		ops.checks,
 		ops.descriptorPoller,
-		func() (int64, bool) {
+		func() (aeron.OfferResult, bool) {
 			return ops.proxy.TryListRecording(
 				ops.controlSessionID,
 				correlationID,
@@ -222,7 +222,7 @@ func (ops archiveControlOps) offerAwaitRecordingSignal(
 	targets ControlPollTargets,
 	operation string,
 	arm func(correlationID int64),
-	offer func(correlationID int64) (int64, bool),
+	offer func(correlationID int64) (aeron.OfferResult, bool),
 	latched func() bool,
 ) error {
 	correlationID := ops.aeronClient.NextCorrelationID()
@@ -233,10 +233,13 @@ func (ops archiveControlOps) offerAwaitRecordingSignal(
 		targets.ResponsePoller.ResetAwait(correlationID)
 		defer targets.ResponsePoller.ArmAwait(0)
 	}
+
+	offerFn := func() (aeron.OfferResult, bool) {
+		return offer(correlationID)
+	}
+
 	if err := offerControlRequest(
-		ctx, ops.aeronClient, ops.cfg, ops.poll, ops.checks.transportFault, func() (int64, bool) {
-			return offer(correlationID)
-		},
+		ctx, ops.aeronClient, ops.cfg, ops.poll, ops.checks.transportFault, offerFn,
 	); err != nil {
 		return err
 	}
@@ -282,7 +285,7 @@ func (ops archiveControlOps) startRecordingAwaitSignal(
 		targets,
 		StartRecordingAwaitOperation,
 		tracker.arm,
-		func(correlationID int64) (int64, bool) {
+		func(correlationID int64) (aeron.OfferResult, bool) {
 			return ops.proxy.TryStartRecording(
 				ops.controlSessionID,
 				correlationID,
@@ -317,7 +320,7 @@ func (ops archiveControlOps) extendRecordingAwaitSignal(
 		targets,
 		ExtendRecordingAwaitOperation,
 		tracker.arm,
-		func(correlationID int64) (int64, bool) {
+		func(correlationID int64) (aeron.OfferResult, bool) {
 			return ops.proxy.TryExtendRecording(
 				ops.controlSessionID,
 				correlationID,
@@ -441,7 +444,7 @@ func (ops archiveControlOps) stopRecordingAwaitSignal(
 		targets,
 		StopRecordingAwaitOperation,
 		nil,
-		func(correlationID int64) (int64, bool) {
+		func(correlationID int64) (aeron.OfferResult, bool) {
 			return ops.proxy.TryStopRecording(
 				ops.controlSessionID,
 				correlationID,

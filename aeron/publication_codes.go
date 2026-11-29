@@ -32,15 +32,20 @@ import (
 // publicationCounterValueError test hook can fail those cold accessors; hot publish
 // ignores it.
 const (
-	NotConnected             int64 = -1
-	BackPressured            int64 = -2
-	AdminAction              int64 = -3
-	Closed                   int64 = -4
-	MaxPositionExceeded      int64 = -5
-	UnsupportedMessageLength int64 = -6
+	NotConnected             OfferResult = -1
+	BackPressured            OfferResult = -2
+	AdminAction              OfferResult = -3
+	Closed                   OfferResult = -4
+	MaxPositionExceeded      OfferResult = -5
+	UnsupportedMessageLength OfferResult = -6
 )
 
-var publicationPositionCodeNames = map[int64]string{
+// OfferResult is the result of an Offer or a TryClaim. A value above zero is
+// the new stream position. Zero and the negative codes report a failed
+// attempt.
+type OfferResult int64
+
+var offerResultNames = map[OfferResult]string{
 	NotConnected:             "NotConnected",
 	BackPressured:            "BackPressured",
 	AdminAction:              "AdminAction",
@@ -49,45 +54,39 @@ var publicationPositionCodeNames = map[int64]string{
 	UnsupportedMessageLength: "UnsupportedMessageLength",
 }
 
-// PositionCodeName returns a human-readable name for a publication Offer or TryClaim result.
-//
-//   - Negative values map to the exported constant names in this package.
-//   - Positive values are successful stream positions and are formatted as decimal strings.
-//   - Zero is formatted as "0".
-//   - Unknown negative values are formatted as "Unknown(n)".
-func PositionCodeName(position int64) string {
-	if position >= 0 {
-		return strconv.FormatInt(position, 10)
+// String returns the constant name for a known code, the decimal for zero and
+// for a position, and "Unknown(n)" for any other negative value.
+func (r OfferResult) String() string {
+	if r >= 0 {
+		return strconv.FormatInt(int64(r), 10)
 	}
-	if name, ok := publicationPositionCodeNames[position]; ok {
+
+	if name, ok := offerResultNames[r]; ok {
 		return name
 	}
-	return "Unknown(" + strconv.FormatInt(position, 10) + ")"
+
+	return "Unknown(" + strconv.FormatInt(int64(r), 10) + ")"
 }
 
-// IsOfferRetriable reports whether position should be retried in a transport-level
-// offer retry loop.
-//
-// Retries BackPressured, AdminAction, and NotConnected (waiting for first subscriber).
-//
-// Terminal (do not retry): Closed, MaxPositionExceeded, UnsupportedMessageLength, 0, and
-// unknown negatives. Returns false for position > 0 (success).
-//
-// Do not use in ingress or archive control retry loops; use IsIngressRetriable instead.
-func IsOfferRetriable(position int64) bool {
-	return IsIngressRetriable(position) || position == NotConnected
+// Position returns the stream position and true when r is above zero.
+// Otherwise it returns the value of r and false.
+func (r OfferResult) Position() (int64, bool) {
+	return int64(r), r > 0
 }
 
-// IsIngressRetriable reports whether position should be retried in an ingress or archive
-// control offer retry loop that calls PollEgress or a pollFn between attempts.
-//
-// Retries only BackPressured and AdminAction. NotConnected is terminal (session recovery
-// may surface NotConnected after a retriable code).
-//
-// Closed, MaxPositionExceeded, UnsupportedMessageLength, 0, and unknown negatives are
-// terminal. Returns false for position > 0.
-func IsIngressRetriable(position int64) bool {
-	return position == BackPressured || position == AdminAction
+// IsBusy reports whether r is BackPressured or AdminAction. Flow control or a
+// term rotation refused the offer. A later offer can succeed without a
+// connection change. NotConnected is not busy. Session recovery can return it
+// after a busy code, so cluster ingress and archive control loops stop on it.
+func (r OfferResult) IsBusy() bool {
+	return r == BackPressured || r == AdminAction
+}
+
+// IsRetriable reports whether r is busy or NotConnected. The publication stays
+// usable, so a later offer of the same message can succeed. A transport offer
+// loop uses it to wait for a first subscriber.
+func (r OfferResult) IsRetriable() bool {
+	return r.IsBusy() || r == NotConnected
 }
 
 func backPressureStatusForLog(
@@ -95,7 +94,7 @@ func backPressureStatusForLog(
 	maxPossiblePosition int64,
 	position int64,
 	requiredSpan int64,
-) int64 {
+) OfferResult {
 	if position+requiredSpan >= maxPossiblePosition {
 		return MaxPositionExceeded
 	}
@@ -109,7 +108,7 @@ func backPressureStatus(
 	pub *Publication,
 	position int64,
 	messageLength int64,
-) int64 {
+) OfferResult {
 	requiredSpan := int64(logbuffer.AlignFragmentChunkLength(int(messageLength)))
 	return backPressureStatusForLog(pub.meta, pub.maxPossiblePosition, position, requiredSpan)
 }

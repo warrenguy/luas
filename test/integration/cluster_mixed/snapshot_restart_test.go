@@ -333,9 +333,11 @@ func requestJavaLeaderSnapshot(
 	t.Helper()
 
 	correlationID := aeronClient.NextCorrelationID()
-	offerMixedIngress(t, f, aeronClient, session, hadClientError, "snapshot", func() int64 {
+	offer := func() aeron.OfferResult {
 		return session.SendSnapshotRequest(correlationID)
-	})
+	}
+
+	offerMixedIngress(t, f, aeronClient, session, hadClientError, "snapshot", offer)
 
 	start := time.Now()
 	ok := harness.PollUntilBool(budget, time.Millisecond, func() bool {

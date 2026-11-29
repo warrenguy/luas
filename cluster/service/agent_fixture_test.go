@@ -661,7 +661,7 @@ func writeAlignedAction(
 
 // requireOffers asserts that Offer to each id returns want. A zero want
 // asserts a positive result.
-func requireOffers(tb testing.TB, agent *Agent, want int64, ids ...int64) {
+func requireOffers(tb testing.TB, agent *Agent, want aeron.OfferResult, ids ...int64) {
 	tb.Helper()
 	for _, id := range ids {
 		session, ok := agent.ClientSession(id)

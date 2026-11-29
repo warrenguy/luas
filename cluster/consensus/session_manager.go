@@ -898,7 +898,7 @@ func (a *Agent) sessionPendingWork(nowNs int64) int {
 			i++
 			continue
 		}
-		position := publisher.AppendSessionOpen(
+		result := publisher.AppendSessionOpen(
 			a.leadershipTermID,
 			session.correlationID,
 			session.id,
@@ -907,8 +907,8 @@ func (a *Agent) sessionPendingWork(nowNs int64) int {
 			session.responseChannel,
 			session.encodedPrincipal,
 		)
-		if position > 0 {
-			if !a.sessions.markOpen(session.id, position) {
+		if logPosition, ok := result.Position(); ok {
+			if !a.sessions.markOpen(session.id, logPosition) {
 				// byID lacks an authenticated session. removeSessionWithResources
 				// drops egress and secondary indexes so all and closingCount stay
 				// consistent under byID desync. Matches the per-session terminal
@@ -919,11 +919,11 @@ func (a *Agent) sessionPendingWork(nowNs int64) int {
 			work++
 			continue
 		}
-		if aeron.IsOfferRetriable(position) {
+		if result.IsRetriable() {
 			// Log back-pressure is publication-wide. Stopping keeps the queue.
 			return work
 		}
-		if position == aeron.Closed || position == aeron.MaxPositionExceeded {
+		if result == aeron.Closed || result == aeron.MaxPositionExceeded {
 			// Publication-wide terminal. Hold the queue for a rebound
 			// publication.
 			return work

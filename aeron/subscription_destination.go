@@ -1,8 +1,6 @@
 package aeron
 
 import (
-	"errors"
-
 	"github.com/warrenguy/luas/aeron/conductor"
 )
 
@@ -73,7 +71,7 @@ func (subscription *Subscription) receiveDestination(
 	) error,
 ) error {
 	if subscription == nil || subscription.IsClosed() {
-		return errors.New("aeron: subscription is closed")
+		return errSubscriptionClosed
 	}
 	if hook := subscription.receiveDestinationHook; hook != nil {
 		if err := validateChannel(channel); err != nil {

@@ -52,7 +52,7 @@ type takeScript struct {
 	addPolls     []snapshotTakeFakeAddPoll
 	startOffers  []snapshotTakeFakeStep
 	startSignals []snapshotTakeFakeStep
-	rowOffers    []int64
+	rowOffers    []aeron.OfferResult
 	handler      int
 	recordingID  int64
 	stopDelta    int64
@@ -99,7 +99,7 @@ func drawTakeScript(rt *rapid.T, label string, err error) takeScript {
 	if rapid.IntRange(0, 9).Draw(rt, label+"startSignalFails") == 0 {
 		s.startSignals = append(s.startSignals, snapshotTakeFakeStep{done: true, err: err})
 	}
-	codes := []int64{
+	codes := []aeron.OfferResult{
 		0,
 		aeron.BackPressured,
 		aeron.AdminAction,
@@ -210,7 +210,7 @@ func (m *takeModel) tick(nowNs int64) (bool, error) {
 
 		case takeWriting:
 			for m.nextRow < m.rows {
-				code := int64(0)
+				var code aeron.OfferResult
 				if len(m.script.rowOffers) > 0 {
 					code = m.script.rowOffers[0]
 					m.script.rowOffers = m.script.rowOffers[1:]
@@ -220,7 +220,7 @@ func (m *takeModel) tick(nowNs int64) (bool, error) {
 					m.nextRow++
 					m.deadlineNs = nowNs + modelTimeoutNs
 					continue
-				case !aeron.IsOfferRetriable(code):
+				case !code.IsRetriable():
 					return m.fail(ErrSnapshotWrite)
 				case nowNs >= m.deadlineNs:
 					return m.fail(ErrSnapshotWrite)

@@ -33,8 +33,8 @@ func TestPublication_Offer_goldenHeaderBytes(t *testing.T) {
 
 	payload := []byte{0x01, 0x02, 0x03, 0x04}
 	alignedLength := logbuffer.AlignFrameLength(len(payload) + logbuffer.DataHeaderLength)
-	require.Equal(t, int64(alignedLength), pub.Offer(payload))
-	require.Equal(t, int64(2*alignedLength), pub.Offer(payload))
+	require.Equal(t, aeron.OfferResult(alignedLength), pub.Offer(payload))
+	require.Equal(t, aeron.OfferResult(2*alignedLength), pub.Offer(payload))
 
 	_, termBuf := aeron.PublicationActiveTermBufferForTest(pub)
 	frames := []struct {
@@ -157,7 +157,8 @@ func TestPublication_OfferWithOffset_invalidBounds(t *testing.T) {
 
 	// An empty payload at the buffer end is in bounds. It commits a
 	// header-only frame.
-	require.Equal(t, int64(logbuffer.DataHeaderLength), pub.OfferWithOffset(buf, len(buf), 0))
+	want := aeron.OfferResult(logbuffer.DataHeaderLength)
+	require.Equal(t, want, pub.OfferWithOffset(buf, len(buf), 0))
 
 	_, termBuf := aeron.PublicationActiveTermBufferForTest(pub)
 	require.Equal(t, int32(logbuffer.DataHeaderLength), logbuffer.FrameLengthVolatile(termBuf, 0))
@@ -227,7 +228,7 @@ func offerThenDecreaseLimitBelowPosition(
 ) (position, decreasedLimit int64) {
 	tb.Helper()
 
-	position = pub.Offer([]byte{1, 2, 3, 4})
+	position = int64(pub.Offer([]byte{1, 2, 3, 4}))
 	require.Positive(tb, position)
 	decreasedLimit = position - 1
 	writeTestPublicationLimit(tb, reader, decreasedLimit)
@@ -250,8 +251,8 @@ func requirePublicationLimitSlotMatchesCounter(
 func requireRejectedOfferLeavesTermClean(
 	tb fragmentTB,
 	pub *aeron.Publication,
-	wantStatus int64,
-	offer func() int64,
+	wantStatus aeron.OfferResult,
+	offer func() aeron.OfferResult,
 ) {
 	tb.Helper()
 
@@ -302,7 +303,7 @@ func TestPublication_Offer_payloadLengthBoundary(t *testing.T) {
 	frames := readFragmentedFramesAtPosition(
 		t,
 		pub,
-		fragmentedPosition,
+		int64(fragmentedPosition),
 		maxPayload+1,
 		maxPayload,
 	)
@@ -313,9 +314,14 @@ func TestPublication_Offer_payloadLengthBoundary(t *testing.T) {
 	require.Positive(t, pub.Offer(make([]byte, maxMessage)))
 
 	oversized := make([]byte, maxMessage+1)
-	requireRejectedOfferLeavesTermClean(t, pub, aeron.UnsupportedMessageLength, func() int64 {
-		return pub.Offer(oversized)
-	})
+	requireRejectedOfferLeavesTermClean(
+		t,
+		pub,
+		aeron.UnsupportedMessageLength,
+		func() aeron.OfferResult {
+			return pub.Offer(oversized)
+		},
+	)
 }
 
 // mtuAboveMaxMessageLength lifts MaxPayloadLength (8992) above the 64 KiB
@@ -363,7 +369,7 @@ func TestPublication_LimitCounter(t *testing.T) {
 		name          string
 		limit         int64
 		position      int64
-		want          int64
+		want          aeron.OfferResult
 		offerProceeds bool
 	}{
 		{
@@ -406,7 +412,7 @@ func TestPublication_TryClaim_backPressureStatuses(t *testing.T) {
 		limit     int64
 		position  int64
 		connected bool
-		want      int64
+		want      aeron.OfferResult
 	}{
 		{
 			name:      "under limit proceeds",
@@ -517,7 +523,7 @@ func TestPublication_TryClaim_negativeLength(t *testing.T) {
 	termIndex, frameOffset, position, err := pub.TryClaim(-1)
 	require.Equal(t, 0, termIndex)
 	require.Equal(t, 0, frameOffset)
-	require.Equal(t, int64(0), position)
+	require.Equal(t, aeron.OfferResult(0), position)
 	require.EqualError(t, err, "aeron: invalid message length=-1")
 }
 
@@ -570,7 +576,7 @@ func TestPublication_FragmentedOffer_statusPaths(t *testing.T) {
 	t.Run("BackPressured", func(t *testing.T) {
 		pub, _ := setupPublicationWithLimitReaderAtPosition(t, 500_000, 500_000)
 		payload := make([]byte, fragmentedLength(pub))
-		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() int64 {
+		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() aeron.OfferResult {
 			return pub.Offer(payload)
 		})
 	})
@@ -580,7 +586,7 @@ func TestPublication_FragmentedOffer_statusPaths(t *testing.T) {
 		cfg.IsConnected = 0
 		pub := aeron.NewTestPublication(t, cfg, 0)
 		payload := make([]byte, fragmentedLength(pub))
-		requireRejectedOfferLeavesTermClean(t, pub, aeron.NotConnected, func() int64 {
+		requireRejectedOfferLeavesTermClean(t, pub, aeron.NotConnected, func() aeron.OfferResult {
 			return pub.Offer(payload)
 		})
 	})
@@ -594,7 +600,7 @@ func TestPublication_FragmentedOffer_statusPaths(t *testing.T) {
 			logbuffer.PackRawTail(aeron.TestPublicationInitialTermID, 0),
 		)
 		payload := make([]byte, fragmentedLength(pub))
-		requireRejectedOfferLeavesTermClean(t, pub, aeron.AdminAction, func() int64 {
+		requireRejectedOfferLeavesTermClean(t, pub, aeron.AdminAction, func() aeron.OfferResult {
 			return pub.Offer(payload)
 		})
 	})
@@ -638,13 +644,18 @@ func requireOversizedOfferLeavesTermClean(tb testing.TB, pub *aeron.Publication)
 	require.Greater(tb, pub.MaxMessageLength(), pub.MaxPayloadLength())
 
 	payload := make([]byte, pub.MaxMessageLength()+1)
-	requireRejectedOfferLeavesTermClean(tb, pub, aeron.UnsupportedMessageLength, func() int64 {
-		return pub.Offer(payload)
-	})
+	requireRejectedOfferLeavesTermClean(
+		tb,
+		pub,
+		aeron.UnsupportedMessageLength,
+		func() aeron.OfferResult {
+			return pub.Offer(payload)
+		},
+	)
 }
 
 type offerLimitPublication interface {
-	Offer(buffer []byte) int64
+	Offer(buffer []byte) aeron.OfferResult
 	MaxPayloadLength() int
 	MaxMessageLength() int
 }
@@ -656,7 +667,7 @@ func requireOfferLimitAtMaxPayloadLength(
 	tb fragmentTB,
 	pub offerLimitPublication,
 	readFrames func(position int64, length int) []aeron.FragmentedFrameForTest,
-	requireRejected func(wantStatus int64, offer func() int64),
+	requireRejected func(wantStatus aeron.OfferResult, offer func() aeron.OfferResult),
 ) {
 	tb.Helper()
 	require.Greater(tb, pub.MaxPayloadLength(), pub.MaxMessageLength())
@@ -665,11 +676,11 @@ func requireOfferLimitAtMaxPayloadLength(
 		payload := patternedPayload(length)
 		position := pub.Offer(payload)
 		require.Positive(tb, position, "length=%d", length)
-		requireUnfragmentedFrame(tb, readFrames(position, length), payload)
+		requireUnfragmentedFrame(tb, readFrames(int64(position), length), payload)
 	}
 
 	payload := make([]byte, pub.MaxPayloadLength()+1)
-	requireRejected(aeron.UnsupportedMessageLength, func() int64 {
+	requireRejected(aeron.UnsupportedMessageLength, func() aeron.OfferResult {
 		return pub.Offer(payload)
 	})
 }
@@ -685,7 +696,7 @@ func TestPublication_Offer_mtuAboveMaxMessageLength(t *testing.T) {
 		func(position int64, length int) []aeron.FragmentedFrameForTest {
 			return readFragmentedFramesAtPosition(t, pub, position, length, pub.MaxPayloadLength())
 		},
-		func(wantStatus int64, offer func() int64) {
+		func(wantStatus aeron.OfferResult, offer func() aeron.OfferResult) {
 			requireRejectedOfferLeavesTermClean(t, pub, wantStatus, offer)
 		},
 	)
@@ -694,7 +705,7 @@ func TestPublication_Offer_mtuAboveMaxMessageLength(t *testing.T) {
 func TestPublication_MaxPositionExceeded_fragmented(t *testing.T) {
 	pub := aeron.NewTestPublication(t, publicationLogConfigNearMaxPosition(), int64(1)<<62)
 	maxPayload := pub.MaxPayloadLengthForTest()
-	requireRejectedOfferLeavesTermClean(t, pub, aeron.MaxPositionExceeded, func() int64 {
+	requireRejectedOfferLeavesTermClean(t, pub, aeron.MaxPositionExceeded, func() aeron.OfferResult {
 		return pub.Offer(make([]byte, maxPayload+1))
 	})
 }
@@ -762,13 +773,14 @@ func TestPublication_Closed(t *testing.T) {
 	_, _, position, err := pub.TryClaim(8)
 	require.Equal(t, aeron.Closed, position)
 	require.NoError(t, err)
-	require.Equal(t, aeron.Closed, pub.Position())
-	require.Equal(t, aeron.Closed, pub.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), pub.Position())
+	require.Equal(t, int64(aeron.Closed), pub.PositionLimit())
 	require.False(t, pub.IsConnected())
-	require.Equal(t, aeron.Closed, pub.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), pub.AvailableWindow())
 
-	_, err = pub.ChannelStatus()
+	status, err := pub.ChannelStatus()
 	require.EqualError(t, err, "aeron: publication is closed")
+	require.Equal(t, aeron.ChannelEndpointStatusNoIDAllocated, status)
 }
 
 func TestPublication_Position_tracksOffer(t *testing.T) {
@@ -777,18 +789,18 @@ func TestPublication_Position_tracksOffer(t *testing.T) {
 
 	first := pub.Offer([]byte{1, 2, 3, 4})
 	require.Positive(t, first)
-	require.Equal(t, first, pub.Position())
+	require.Equal(t, int64(first), pub.Position())
 
 	second := pub.Offer([]byte{5, 6, 7, 8})
 	require.Positive(t, second)
 	require.Greater(t, second, first)
-	require.Equal(t, second, pub.Position())
+	require.Equal(t, int64(second), pub.Position())
 }
 
 func TestPublication_Offer_emptyMessage(t *testing.T) {
 	pub := aeron.NewTestPublication(t, aeron.DefaultTestPublicationLogConfig(), 1_000_000)
 	position := pub.Offer(nil)
-	require.Equal(t, int64(logbuffer.DataHeaderLength), position)
+	require.Equal(t, aeron.OfferResult(logbuffer.DataHeaderLength), position)
 }
 
 func TestPublication_TryClaim_Commit(t *testing.T) {
@@ -980,7 +992,7 @@ func TestPublication_AvailableWindow(t *testing.T) {
 
 	position := pub.Offer([]byte{1, 2, 3, 4})
 	require.Positive(t, position)
-	require.Equal(t, int64(1_000_000)-position, pub.AvailableWindow())
+	require.Equal(t, int64(1_000_000)-int64(position), pub.AvailableWindow())
 }
 
 func TestPublication_AvailableWindow_atLimit(t *testing.T) {
@@ -990,15 +1002,15 @@ func TestPublication_AvailableWindow_atLimit(t *testing.T) {
 
 func TestPublication_limitCounterFailure_coldAccessorsReturnClosed(t *testing.T) {
 	pub := setupPublicationWithLimitCounterValueFailure(t)
-	require.Equal(t, aeron.Closed, pub.AvailableWindow())
-	require.Equal(t, aeron.Closed, pub.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), pub.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), pub.PositionLimit())
 }
 
 func TestPublication_limitCounterValueFailure_hotPathUsesBoundSlot(t *testing.T) {
 	// Hot path reads bound limit slot; CounterValue injection hits cold accessors only.
 	pub := setupPublicationWithLimitCounterValueFailure(t)
-	require.Equal(t, aeron.Closed, pub.PositionLimit())
-	require.Equal(t, aeron.Closed, pub.AvailableWindow())
+	require.Equal(t, int64(aeron.Closed), pub.PositionLimit())
+	require.Equal(t, int64(aeron.Closed), pub.AvailableWindow())
 	require.Positive(t, pub.Offer([]byte{1}))
 
 	_, _, position, err := pub.TryClaim(16)
@@ -1035,7 +1047,7 @@ func TestPublication_publicationLimitSlot_matchesCounterValueAfterBind(t *testin
 		pub, reader := setupPublicationWithLimitReader(t, 1_000_000)
 		position, decreasedLimit := offerThenDecreaseLimitBelowPosition(t, pub, reader)
 
-		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() int64 {
+		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() aeron.OfferResult {
 			return pub.Offer([]byte{5, 6, 7, 8})
 		})
 		require.Equal(t, decreasedLimit-position, pub.AvailableWindow())
@@ -1045,7 +1057,7 @@ func TestPublication_publicationLimitSlot_matchesCounterValueAfterBind(t *testin
 		const limit int64 = 500_000
 		pub, _ := setupPublicationWithLimitReaderAtPosition(t, limit, limit)
 		payload := make([]byte, pub.MaxPayloadLengthForTest()+1)
-		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() int64 {
+		requireRejectedOfferLeavesTermClean(t, pub, aeron.BackPressured, func() aeron.OfferResult {
 			return pub.Offer(payload)
 		})
 	})

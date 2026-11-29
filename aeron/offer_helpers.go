@@ -14,13 +14,7 @@ type PublicationOfferer interface {
 	StreamID() int32
 	SessionID() int32
 	Position() int64
-	Offer([]byte) int64
-}
-
-// isOfferStallCandidate reports persistent BackPressured or AdminAction without
-// position advance. NotConnected is excluded; transport wait uses OfferTimeoutError.
-func isOfferStallCandidate(status int64) bool {
-	return status == BackPressured || status == AdminAction
+	Offer([]byte) OfferResult
 }
 
 // OfferStallTimeout derives stall detection window from overall retry timeout.
@@ -38,7 +32,11 @@ func publicationIdentity(pub PublicationOfferer) (regID int64, streamID, session
 	return pub.RegistrationID(), pub.StreamID(), pub.SessionID()
 }
 
-func offerTerminalError(pub PublicationOfferer, status, position int64) *OfferTerminalError {
+func offerTerminalError(
+	pub PublicationOfferer,
+	status OfferResult,
+	position int64,
+) *OfferTerminalError {
 	regID, streamID, sessionID := publicationIdentity(pub)
 	return &OfferTerminalError{
 		Status:           status,
@@ -51,7 +49,7 @@ func offerTerminalError(pub PublicationOfferer, status, position int64) *OfferTe
 
 func offerStallError(
 	pub PublicationOfferer,
-	status int64,
+	status OfferResult,
 	position int64,
 	stallTimeout time.Duration,
 ) *OfferStallError {
@@ -68,7 +66,7 @@ func offerStallError(
 
 func offerTimeoutError(
 	pub PublicationOfferer,
-	status int64,
+	status OfferResult,
 	timeout time.Duration,
 ) *OfferTimeoutError {
 	regID, streamID, sessionID := publicationIdentity(pub)
@@ -85,7 +83,7 @@ func offerTimeoutError(
 // OfferRetriableObserver runs on BackPressured or AdminAction before retry.
 //
 // Not invoked for NotConnected.
-type OfferRetriableObserver func(status int64)
+type OfferRetriableObserver func(status OfferResult)
 
 // offerWithRetryObserved is the shared OfferWithRetryObserved body.
 func offerWithRetryObserved(
@@ -94,7 +92,7 @@ func offerWithRetryObserved(
 	pub PublicationOfferer,
 	payload []byte,
 	onRetriable OfferRetriableObserver,
-) (int64, error) {
+) (OfferResult, error) {
 	if err := client.checkReentrant(); err != nil {
 		return 0, err
 	}
@@ -105,7 +103,7 @@ func offerWithRetryObserved(
 	stallTimeout := OfferStallTimeout(effective)
 
 	var (
-		lastStatus    int64
+		lastStatus    OfferResult
 		retryPosition = pub.Position()
 		stallMarked   time.Time
 	)
@@ -124,7 +122,7 @@ func offerWithRetryObserved(
 		if position > retryPosition {
 			retryPosition = position
 			stallMarked = time.Time{}
-		} else if isOfferStallCandidate(result) {
+		} else if result.IsBusy() {
 			if stallMarked.IsZero() {
 				stallMarked = time.Now()
 			} else if time.Since(stallMarked) >= stallTimeout {
@@ -134,11 +132,11 @@ func offerWithRetryObserved(
 			stallMarked = time.Time{}
 		}
 
-		if !IsOfferRetriable(result) {
+		if !result.IsRetriable() {
 			return 0, PreferContextError(ctx, offerTerminalError(pub, result, position))
 		}
 
-		if onRetriable != nil && (result == BackPressured || result == AdminAction) {
+		if onRetriable != nil && result.IsBusy() {
 			onRetriable(result)
 		}
 

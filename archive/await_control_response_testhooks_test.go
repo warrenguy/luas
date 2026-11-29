@@ -90,7 +90,7 @@ func TestOfferAndAwait_offerRetryDoesNotStarveResponseAwait(t *testing.T) {
 		poller.Poll,
 		awaitChecks{},
 		poller,
-		func() (int64, bool) {
+		func() (aeron.OfferResult, bool) {
 			offerCalls++
 			nowNs.Add(messageTimeout.Nanoseconds())
 			return 100, true
@@ -691,7 +691,7 @@ func TestOfferAndAwait_offerTimeout(t *testing.T) {
 		},
 		awaitChecks{},
 		h.poller,
-		func() (int64, bool) {
+		func() (aeron.OfferResult, bool) {
 			return h.proxy.TryKeepAlive(controlResponseTestControlSessionID, 1)
 		},
 		controlResponseTestControlSessionID,
@@ -714,7 +714,7 @@ func TestOfferAndAwait_offerAttemptsExhausted(t *testing.T) {
 		func() int { return 0 },
 		awaitChecks{},
 		h.poller,
-		func() (int64, bool) {
+		func() (aeron.OfferResult, bool) {
 			return h.proxy.TryKeepAlive(controlResponseTestControlSessionID, 1)
 		},
 		controlResponseTestControlSessionID,

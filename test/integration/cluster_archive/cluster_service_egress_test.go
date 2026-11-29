@@ -282,7 +282,7 @@ func TestClusterServiceEgress_repliesAcrossLeaderStop(t *testing.T) {
 				"leader echo result index %d:\n%s", i, sc.dump())
 			continue
 		}
-		require.Equal(t, []int64{service.MockedOffer}, mem.rec.echoResults,
+		require.Equal(t, []aeron.OfferResult{service.MockedOffer}, mem.rec.echoResults,
 			"follower echo results index %d:\n%s", i, sc.dump())
 	}
 
@@ -333,7 +333,7 @@ func TestClusterServiceEgress_repliesAcrossLeaderStop(t *testing.T) {
 		"new leader echo result before stop:\n%s", sc.dump())
 	require.Positive(t, newResults[1], "new leader echo result after stop:\n%s", sc.dump())
 	followerResults := sc.members[followerIndex].rec.echoResults
-	require.Equal(t, []int64{service.MockedOffer, service.MockedOffer}, followerResults,
+	require.Equal(t, []aeron.OfferResult{service.MockedOffer, service.MockedOffer}, followerResults,
 		"follower echo results:\n%s", sc.dump())
 
 	// Phase: service close across leader change. failIfRecorderSequenceCorrupt
@@ -526,7 +526,7 @@ func TestClusterServiceEgress_restoredSessionsReplyAcrossLeaderStop(t *testing.T
 	require.Positive(t, newResults[0], "new leader echo result:\n%s", sc.dump())
 
 	otherResults := sc.members[otherIndex].rec.echoResults
-	require.Equal(t, []int64{service.MockedOffer}, otherResults,
+	require.Equal(t, []aeron.OfferResult{service.MockedOffer}, otherResults,
 		"follower echo results:\n%s", sc.dump())
 }
 
@@ -630,7 +630,7 @@ func runBackgroundEchoSession(
 			position := session.Offer(payload)
 			if position > 0 {
 				offered = true
-			} else if !aeron.IsOfferRetriable(position) {
+			} else if !position.IsRetriable() {
 				return fmt.Errorf("cluster offer %d", position)
 			}
 		}

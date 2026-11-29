@@ -96,11 +96,11 @@ func (r *terminationRun) requireFailedStop(t *testing.T, causes ...error) {
 	requireFailureReported(t, r.agent, r.reports, causes...)
 }
 
-func (r *terminationRun) requireLostAckStop(t *testing.T, code int64) {
+func (r *terminationRun) requireLostAckStop(t *testing.T, code aeron.OfferResult) {
 	t.Helper()
 	r.requireNonFatalStop(t, 1)
 	requireNonFatalReport(t, r.reports[0], ErrTerminationAckPublish)
-	require.ErrorContains(t, r.reports[0], strconv.FormatInt(code, 10))
+	require.ErrorContains(t, r.reports[0], strconv.FormatInt(int64(code), 10))
 }
 
 func (r *terminationRun) requireNonFatalStop(tb testing.TB, reportCount int) {
@@ -937,7 +937,7 @@ func TestAgent_CloseTerminate_duringDrainAfterOvershoot(t *testing.T) {
 	require.Len(t, run.reports, 2)
 	require.ErrorIs(t, run.reports[0], ErrTerminationAckPublish)
 	require.NotErrorIs(t, run.reports[0], ErrFailed)
-	require.ErrorContains(t, run.reports[0], strconv.FormatInt(aeron.Closed, 10))
+	require.ErrorContains(t, run.reports[0], strconv.FormatInt(int64(aeron.Closed), 10))
 	require.Same(t, run.agent.ServiceFailure(), run.reports[1])
 	run.requireAcks(t, joinAck)
 }

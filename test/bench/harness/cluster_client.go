@@ -113,8 +113,8 @@ func ResetAeronClusterIngressTerm(b *testing.B, ac *client.AeronCluster) {
 func aeronClusterOpWithTermOverflowReset(
 	b *testing.B,
 	ac *client.AeronCluster,
-	op func() int64,
-) int64 {
+	op func() aeron.OfferResult,
+) aeron.OfferResult {
 	pos := withAdminActionRetryExcludedFromTimer(b, op)
 	if pos <= 0 {
 		ResetAeronClusterIngressTerm(b, ac)
@@ -124,8 +124,8 @@ func aeronClusterOpWithTermOverflowReset(
 
 func withAdminActionIngressClaimRetryExcludedFromTimer(
 	b *testing.B,
-	attempt func() (client.IngressClaim, int64, error),
-) (client.IngressClaim, int64, error) {
+	attempt func() (client.IngressClaim, aeron.OfferResult, error),
+) (client.IngressClaim, aeron.OfferResult, error) {
 	claim, position, err := attempt()
 	if position == aeron.AdminAction {
 		b.StopTimer()
@@ -145,10 +145,10 @@ func tryClaimAeronClusterWithAdminActionRetryExcludedFromTimer(
 	b *testing.B,
 	ac *client.AeronCluster,
 	payloadLen int,
-) (client.IngressClaim, int64, error) {
+) (client.IngressClaim, aeron.OfferResult, error) {
 	return withAdminActionIngressClaimRetryExcludedFromTimer(
 		b,
-		func() (client.IngressClaim, int64, error) {
+		func() (client.IngressClaim, aeron.OfferResult, error) {
 			return ac.TryClaim(payloadLen)
 		},
 	)
@@ -161,8 +161,10 @@ func OfferAeronClusterWithTermOverflowReset(
 	b *testing.B,
 	ac *client.AeronCluster,
 	payload []byte,
-) int64 {
-	return aeronClusterOpWithTermOverflowReset(b, ac, func() int64 { return ac.Offer(payload) })
+) aeron.OfferResult {
+	return aeronClusterOpWithTermOverflowReset(b, ac, func() aeron.OfferResult {
+		return ac.Offer(payload)
+	})
 }
 
 // TryClaimCommitAeronClusterWithTermOverflowReset calls ac.TryClaim once per
@@ -173,7 +175,7 @@ func TryClaimCommitAeronClusterWithTermOverflowReset(
 	b *testing.B,
 	ac *client.AeronCluster,
 	payload []byte,
-) (int64, error) {
+) (aeron.OfferResult, error) {
 	claim, position, err := tryClaimAeronClusterWithAdminActionRetryExcludedFromTimer(
 		b,
 		ac,
@@ -197,7 +199,7 @@ func TryClaimCommitAeronClusterWithTermOverflowReset(
 func SendKeepAliveAeronClusterWithTermOverflowReset(
 	b *testing.B,
 	ac *client.AeronCluster,
-) int64 {
+) aeron.OfferResult {
 	return aeronClusterOpWithTermOverflowReset(b, ac, ac.SendKeepAlive)
 }
 
@@ -209,8 +211,8 @@ func SendSnapshotRequestAeronClusterWithTermOverflowReset(
 	b *testing.B,
 	ac *client.AeronCluster,
 	correlationID int64,
-) int64 {
-	return aeronClusterOpWithTermOverflowReset(b, ac, func() int64 {
+) aeron.OfferResult {
+	return aeronClusterOpWithTermOverflowReset(b, ac, func() aeron.OfferResult {
 		return ac.SendSnapshotRequest(correlationID)
 	})
 }

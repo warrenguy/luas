@@ -38,14 +38,15 @@ type snapshotTakeFakeAddPoll struct {
 	err         error
 }
 
-// SnapshotTakeFake stands in for the archive client, the start request, the
+// SnapshotTakeFake replaces the archive client, the start request, the
 // snapshot publication adder, and the row offers of one agent.
 //
 // Behaviour: each step completes on its first call unless a script queue
 // holds an entry for it. The first Poll after the take closes its
 // publication passes STOP to the session handler at the close position.
 //
-// Concurrency: invoker-only.
+// Concurrency: call from the goroutine that runs [Agent.DoWork]. Not safe from
+// other goroutines.
 type SnapshotTakeFake struct {
 	tb    testing.TB
 	agent *Agent
@@ -87,7 +88,7 @@ type SnapshotTakeFake struct {
 	nextRecordingID int64
 	recordingID     int64
 
-	rowOffers []int64
+	rowOffers []aeron.OfferResult
 }
 
 var (
@@ -295,7 +296,10 @@ func (f *SnapshotTakeFake) Close() {
 
 // offerRow pops the first scripted code, when one is queued. A negative code
 // returns without an offer. Otherwise it offers row on publication.
-func (f *SnapshotTakeFake) offerRow(publication *aeron.ExclusivePublication, row []byte) int64 {
+func (f *SnapshotTakeFake) offerRow(
+	publication *aeron.ExclusivePublication,
+	row []byte,
+) aeron.OfferResult {
 	if len(f.rowOffers) > 0 {
 		code := f.rowOffers[0]
 		f.rowOffers = f.rowOffers[1:]

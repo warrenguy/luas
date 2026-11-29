@@ -14,7 +14,7 @@ import (
 	"github.com/warrenguy/luas/idlestrategy"
 )
 
-func requireIngressTerminal(tb testing.TB, err error, wantStatus int64) {
+func requireIngressTerminal(tb testing.TB, err error, wantStatus aeron.OfferResult) {
 	tb.Helper()
 
 	var terminal *IngressTerminalError
@@ -22,7 +22,12 @@ func requireIngressTerminal(tb testing.TB, err error, wantStatus int64) {
 	require.Equal(tb, wantStatus, terminal.Status)
 }
 
-func requireIngressTimeout(tb testing.TB, err error, wantStatus int64, wantTimeout time.Duration) {
+func requireIngressTimeout(
+	tb testing.TB,
+	err error,
+	wantStatus aeron.OfferResult,
+	wantTimeout time.Duration,
+) {
 	tb.Helper()
 
 	var timeoutErr *IngressTimeoutError
@@ -44,7 +49,7 @@ func setupIngressRetryDoWorkRecorder(t *testing.T) *int {
 
 func clusterWithSequentialIngress(
 	t *testing.T,
-	results ...int64,
+	results ...aeron.OfferResult,
 ) (*AeronCluster, *sequentialOfferResultIngressPublication) {
 	t.Helper()
 
@@ -148,7 +153,7 @@ func TestIngressOfferUntilPositive_immediateSuccess(t *testing.T) {
 		IdleStrategy: idle,
 	}, ac.SendKeepAlive)
 	require.NoError(t, err)
-	require.Equal(t, int64(100), pos)
+	require.Equal(t, aeron.OfferResult(100), pos)
 	require.Equal(t, 1, seqPub.calls)
 	require.Equal(t, 1, *doWorkCount)
 	require.Zero(t, idle.totalIdleCalls)
@@ -158,19 +163,19 @@ func TestIngressOfferUntilPositive_immediateSuccess(t *testing.T) {
 func TestIngressOfferUntilPositive_adminActionRetry(t *testing.T) {
 	tests := []struct {
 		name         string
-		results      []int64
+		results      []aeron.OfferResult
 		wantSeqCalls int
 		wantDoWork   int
 	}{
 		{
 			name:         "singleRetry",
-			results:      []int64{aeron.AdminAction, 100},
+			results:      []aeron.OfferResult{aeron.AdminAction, 100},
 			wantSeqCalls: 2,
 			wantDoWork:   2,
 		},
 		{
 			name:         "multiRetry",
-			results:      []int64{aeron.AdminAction, aeron.AdminAction, 100},
+			results:      []aeron.OfferResult{aeron.AdminAction, aeron.AdminAction, 100},
 			wantSeqCalls: 3,
 			wantDoWork:   3,
 		},
@@ -198,7 +203,7 @@ func TestIngressOfferUntilPositive_adminActionRetry(t *testing.T) {
 func TestIngressOfferUntilPositive_terminalNoRetry(t *testing.T) {
 	tests := []struct {
 		name string
-		code int64
+		code aeron.OfferResult
 	}{
 		{name: "closed", code: aeron.Closed},
 		{name: "maxPositionExceeded", code: aeron.MaxPositionExceeded},
@@ -232,7 +237,7 @@ func TestIngressOfferUntilPositive_timeout(t *testing.T) {
 		ac, nowNs := clusterWithAtomicNanoClock(t, 5_000_000_000, time.Millisecond)
 		doWorkCount := setupIngressRetryDoWorkRecorder(t)
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(int64(time.Millisecond))
 			return aeron.BackPressured
@@ -257,7 +262,7 @@ func TestIngressOfferUntilPositive_timeout(t *testing.T) {
 		ac, nowNs := clusterWithAtomicNanoClock(t, 5_000_000_000, timeout)
 		doWorkCount := setupIngressRetryDoWorkRecorder(t)
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(stepNs)
 			return aeron.BackPressured
@@ -288,7 +293,7 @@ func TestIngressOfferUntilPositive_cfgNanoClockOverride(t *testing.T) {
 		})
 	})
 	doWorkCount := setupIngressRetryDoWorkRecorder(t)
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		cfgNowNs.Add(int64(time.Millisecond))
 		return aeron.BackPressured
 	}
@@ -307,7 +312,7 @@ func TestIngressOfferUntilPositive_timeoutZeroUsesDefault(t *testing.T) {
 	step := DefaultIngressRetryTimeout.Nanoseconds() / 2
 	ac, nowNs := clusterWithAtomicNanoClock(t, 3_000_000_000, DefaultIngressRetryTimeout)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		nowNs.Add(step)
 		return aeron.BackPressured
@@ -334,7 +339,7 @@ func TestIngressOfferUntilPositive_expiredDeadlineAttemptsOnce(t *testing.T) {
 		})
 	})
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		return aeron.BackPressured
 	}
@@ -349,7 +354,7 @@ func TestIngressOfferUntilPositive_expiredDeadlineAttemptsOnce(t *testing.T) {
 func TestIngressOfferUntilPositive_nilGuards(t *testing.T) {
 	ac := newAeronClusterFromConnectFixture(t, nil)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		return 0
 	}
@@ -357,7 +362,7 @@ func TestIngressOfferUntilPositive_nilGuards(t *testing.T) {
 	tests := []struct {
 		name    string
 		session *AeronCluster
-		offerFn func() int64
+		offerFn func() aeron.OfferResult
 		wantErr error
 	}{
 		{
@@ -403,7 +408,7 @@ func TestIngressOfferUntilPositive_terminalAfterRetriableRetry(t *testing.T) {
 	const startNs int64 = 9_000_000_000
 	ac, nowNs := clusterWithAtomicNanoClock(t, startNs, DefaultIngressRetryTimeout)
 	var offerCalls int
-	offerFn := func() int64 {
+	offerFn := func() aeron.OfferResult {
 		offerCalls++
 		if offerCalls == 1 {
 			return aeron.BackPressured
@@ -421,10 +426,14 @@ func TestIngressOfferUntilPositive_terminalAfterCancel(t *testing.T) {
 	ac := newAeronClusterFromConnectFixture(t, nil)
 
 	cancelCtx, cancel := context.WithCancel(t.Context())
-	pos, err := ac.IngressOfferUntilPositive(cancelCtx, IngressOfferConfig{}, func() int64 {
-		cancel()
-		return aeron.Closed
-	})
+	pos, err := ac.IngressOfferUntilPositive(
+		cancelCtx,
+		IngressOfferConfig{},
+		func() aeron.OfferResult {
+			cancel()
+			return aeron.Closed
+		},
+	)
 	require.Zero(t, pos)
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -470,10 +479,14 @@ func TestAeronCluster_IngressOfferUntilPositive_closedNilAeron(t *testing.T) {
 		ac := closedOwnedNilAeronCluster(t, nil)
 		var offerCalls int
 
-		pos, err := ac.IngressOfferUntilPositive(t.Context(), IngressOfferConfig{}, func() int64 {
-			offerCalls++
-			return 1
-		})
+		pos, err := ac.IngressOfferUntilPositive(
+			t.Context(),
+			IngressOfferConfig{},
+			func() aeron.OfferResult {
+				offerCalls++
+				return 1
+			},
+		)
 
 		require.ErrorIs(t, err, errNilIngressAeronClient)
 		require.Zero(t, pos)
@@ -521,7 +534,7 @@ func TestIngressOfferUntilPositive_contextCanceled(t *testing.T) {
 		var offerCalls int
 		pos, err := ac.IngressOfferUntilPositive(cancelCtx, IngressOfferConfig{
 			IdleStrategy: idle,
-		}, func() int64 {
+		}, func() aeron.OfferResult {
 			offerCalls++
 			return 0
 		})
@@ -539,7 +552,7 @@ func TestIngressOfferUntilPositive_contextCanceled(t *testing.T) {
 		t.Cleanup(cancel)
 
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(int64(time.Millisecond))
 			if offerCalls >= 2 {
@@ -570,7 +583,7 @@ func TestIngressOfferUntilPositive_contextDeadline(t *testing.T) {
 		var offerCalls int
 		pos, err := ac.IngressOfferUntilPositive(deadlineCtx, IngressOfferConfig{
 			IdleStrategy: idle,
-		}, func() int64 {
+		}, func() aeron.OfferResult {
 			offerCalls++
 			return aeron.BackPressured
 		})
@@ -592,7 +605,7 @@ func TestIngressOfferUntilPositive_contextDeadline(t *testing.T) {
 			NanoClock: func() int64 {
 				return time.Now().UnixNano()
 			},
-		}, func() int64 {
+		}, func() aeron.OfferResult {
 			offerCalls++
 
 			// The offer must wait for ctx.Done. The wait returns after ctx.Err() is set,
@@ -615,7 +628,7 @@ func TestIngressOfferUntilPositive_contextDeadline(t *testing.T) {
 		defer cancel()
 
 		var offerCalls int
-		offerFn := func() int64 {
+		offerFn := func() aeron.OfferResult {
 			offerCalls++
 			nowNs.Add(stepNs)
 			return aeron.BackPressured

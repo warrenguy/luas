@@ -14,7 +14,7 @@ func TestControlTerminalError_Error(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		status int64
+		status aeron.OfferResult
 		want   string
 	}{
 		{

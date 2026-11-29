@@ -307,7 +307,7 @@ func TestAgent_ClientSession_offerCodes(t *testing.T) {
 		closePublication bool
 		oversize         bool
 		wantPending      int
-		want             int64
+		want             aeron.OfferResult
 	}{
 		{name: "follower", role: codecs.RoleFollower, want: MockedOffer},
 		{

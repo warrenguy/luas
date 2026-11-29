@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/warrenguy/luas/aeron"
 )
 
 func TestNilSession_smoke(t *testing.T) {
@@ -22,10 +24,14 @@ func TestNilSession_smoke(t *testing.T) {
 	require.Zero(t, ac.SpinOnce())
 
 	var offerCalls int
-	pos, err := ac.IngressOfferUntilPositive(t.Context(), IngressOfferConfig{}, func() int64 {
-		offerCalls++
-		return 1
-	})
+	pos, err := ac.IngressOfferUntilPositive(
+		t.Context(),
+		IngressOfferConfig{},
+		func() aeron.OfferResult {
+			offerCalls++
+			return 1
+		},
+	)
 	require.ErrorIs(t, err, errNilIngressSession)
 	require.Zero(t, pos)
 	require.Zero(t, offerCalls)

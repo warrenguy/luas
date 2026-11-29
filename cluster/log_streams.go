@@ -33,6 +33,8 @@ type LogStreamAdder interface {
 
 var _ LogStreamAdder = (*aeron.Client)(nil)
 
+var errLogStreamsClosed = errors.New("cluster: log streams closed")
+
 // Log publication and subscription URI params. Names match Aeron ChannelUri
 // and CommonContext.
 const (
@@ -322,7 +324,7 @@ func (l *LogStreams) ReseedPublicationAt(
 	seed *LogPublicationInitialPosition,
 ) error {
 	if l.isClosed() {
-		return errors.New("cluster: log streams closed")
+		return errLogStreamsClosed
 	}
 	if adder == nil {
 		return errors.New("cluster: log stream adder is required")
@@ -390,12 +392,13 @@ func (l *LogStreams) LiveURI() string {
 // new tags. Closes the bound subscription first, if any. Rebinds the agent log
 // join source. The fresh subscription has no destinations.
 //
-// Used at catchup entry so late-join images from the prior endpoint cannot
-// absorb same-session replay frames below their join position. Used at
-// prepare for a new term so a fresh receive endpoint can image a session the
-// old endpoint holds in cool-down.
+// Catchup entry calls ReseedSubscription so late-join images from the prior
+// endpoint cannot absorb same-session replay frames below their join
+// position. New-term prepare calls it so a fresh receive endpoint can image a
+// session that the old endpoint holds in cool-down.
 //
-// Concurrency: invoker-only.
+// Concurrency: call from the goroutine that runs [consensus.Agent.DoWork].
+// Not safe from other goroutines.
 //
 // Returns an error when:
 //   - the receiver is nil, a zero value, or closed
@@ -406,11 +409,11 @@ func (l *LogStreams) LiveURI() string {
 // Fail-closed: when the new add fails, ReseedSubscription opens a recovery
 // subscription with fresh tags, rebinds the join source, and re-adds the live
 // destination when liveURI is set. Returns the original add error. When
-// recovery also fails the subscription stays nil and the join source stays
+// recovery also fails, the subscription stays nil and the join source stays
 // unbound. The next call retries the add.
 func (l *LogStreams) ReseedSubscription(adder SubscriptionAdder) error {
 	if l.isClosed() {
-		return errors.New("cluster: log streams closed")
+		return errLogStreamsClosed
 	}
 	if adder == nil {
 		return errors.New("cluster: subscription adder is required")

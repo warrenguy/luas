@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/cluster/codecs"
 	"github.com/warrenguy/luas/cluster/codecs/clusterwire"
 )
@@ -207,7 +208,7 @@ func (a *Agent) drainReadyCoordinationAck() int {
 // entry.
 //
 // Returns the offer result.
-func (a *Agent) sendFirstCoordinationAck() int64 {
+func (a *Agent) sendFirstCoordinationAck() aeron.OfferResult {
 	entry := a.coordinationAcks[0]
 	result := a.moduleProxy.PublishServiceAck(codecs.ServiceAckFields{
 		LogPosition: entry.logPosition,

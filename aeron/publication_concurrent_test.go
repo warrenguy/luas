@@ -209,7 +209,7 @@ func spinOffer(
 	errs chan error,
 	successCount *atomic.Int64,
 	label string,
-	offer func() int64,
+	offer func() aeron.OfferResult,
 ) {
 	for {
 		select {
@@ -311,7 +311,7 @@ func TestPublication_Offer_concurrentWithRotation(t *testing.T) {
 			spinOffer(
 				pub, stop, errs, &successCount,
 				"offer",
-				func() int64 { return pub.Offer(payload) },
+				func() aeron.OfferResult { return pub.Offer(payload) },
 			)
 		},
 		func(stop <-chan struct{}) {
@@ -338,7 +338,7 @@ func TestPublication_Offer_concurrentFragmented(t *testing.T) {
 		spinOffer(
 			pub, stop, errs, &successCount,
 			"fragmented offer",
-			func() int64 { return pub.Offer(payload) },
+			func() aeron.OfferResult { return pub.Offer(payload) },
 		)
 	}
 	consume := func(stop <-chan struct{}) {
@@ -373,8 +373,8 @@ func TestPublication_OfferVector_concurrentFragmented(t *testing.T) {
 		spinOffer(
 			pub, stop, errs, &successCount,
 			"fragmented offer",
-			func() int64 {
-				var position int64
+			func() aeron.OfferResult {
+				var position aeron.OfferResult
 				if vector {
 					position = pub.OfferVector(vectors, crcReservedValue)
 				} else {
@@ -439,7 +439,7 @@ func TestPublication_Offer_concurrentFragmentedWithRotation(t *testing.T) {
 		spinOffer(
 			pub, stop, errs, &successCount,
 			"fragmented offer",
-			func() int64 { return pub.Offer(payload) },
+			func() aeron.OfferResult { return pub.Offer(payload) },
 		)
 	}
 	rotate := func(stop <-chan struct{}) {

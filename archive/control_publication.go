@@ -7,7 +7,7 @@ import "github.com/warrenguy/luas/aeron"
 // Connect path uses single-frame Offer only; TryClaim fragmentation is not required.
 // Implemented by *aeron.ExclusivePublication (always used on connect path).
 type ControlPublication interface {
-	Offer(buffer []byte) int64
+	Offer(buffer []byte) aeron.OfferResult
 	IsConnected() bool
 	IsClosed() bool
 	Close() error

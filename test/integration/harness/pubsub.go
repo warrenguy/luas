@@ -27,7 +27,7 @@ type boundPublication interface {
 		context.Context,
 		[]byte,
 		aeron.OfferRetriableObserver,
-	) (int64, error)
+	) (aeron.OfferResult, error)
 }
 
 // WaitUntilConnected is harness wrap of [aeron.Publication.WaitUntilConnected]
@@ -528,7 +528,7 @@ func OfferWithRetry(
 	t testing.TB,
 	pub boundPublication,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	t.Helper()
 
 	position, _ := offerWithRetry(t, pub, payload, nil)
@@ -543,7 +543,7 @@ func OfferWithRetryWitness(
 	t testing.TB,
 	pub boundPublication,
 	payload []byte,
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	t.Helper()
 
 	return offerWithRetry(t, pub, payload, nil)
@@ -558,7 +558,7 @@ func OfferWithRetryWitnessAfterNotify(
 	pub boundPublication,
 	payload []byte,
 	notify chan<- struct{},
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	t.Helper()
 
 	return offerWithRetry(t, pub, payload, notify)
@@ -574,14 +574,14 @@ func offerWithRetry(
 	pub boundPublication,
 	payload []byte,
 	notify chan<- struct{},
-) (int64, bool) {
+) (aeron.OfferResult, bool) {
 	t.Helper()
 
 	var (
 		sawBackpressureOrAdmin bool
 		notifySent             bool
 	)
-	onRetriable := func(status int64) {
+	onRetriable := func(aeron.OfferResult) {
 		sawBackpressureOrAdmin = true
 		if notify == nil || notifySent {
 			return
@@ -593,9 +593,9 @@ func offerWithRetry(
 		notifySent = true
 	}
 
-	position, err := pub.OfferWithRetryObserved(t.Context(), payload, onRetriable)
+	result, err := pub.OfferWithRetryObserved(t.Context(), payload, onRetriable)
 	if err == nil {
-		return position, sawBackpressureOrAdmin
+		return result, sawBackpressureOrAdmin
 	}
 	return failOfferWithRetry(t, pub, err), sawBackpressureOrAdmin
 }
@@ -604,7 +604,7 @@ func failOfferWithRetry(
 	t testing.TB,
 	pub aeron.PublicationOfferer,
 	err error,
-) int64 {
+) aeron.OfferResult {
 	t.Helper()
 
 	regID := pub.RegistrationID()
@@ -617,7 +617,7 @@ func failOfferWithRetry(
 			regID,
 			streamID,
 			sessionID,
-			aeron.PositionCodeName(terminal.Status),
+			terminal.Status.String(),
 			terminal.Position,
 		)
 		t.FailNow()
@@ -632,7 +632,7 @@ func failOfferWithRetry(
 			sessionID,
 			stall.StallTimeout,
 			stall.Position,
-			aeron.PositionCodeName(stall.Status),
+			stall.Status.String(),
 		)
 		t.FailNow()
 		return 0
@@ -650,7 +650,7 @@ func failOfferWithRetry(
 			sessionID,
 			timeoutErr.Timeout,
 			timeoutErr.Position,
-			aeron.PositionCodeName(timeoutErr.Status),
+			timeoutErr.Status.String(),
 		)
 		t.FailNow()
 		return 0

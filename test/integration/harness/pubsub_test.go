@@ -110,14 +110,14 @@ func (pub offerRetryFailStubPub) SessionID() int32 { return pub.sessionID }
 
 func (pub offerRetryFailStubPub) Position() int64 { return pub.position }
 
-func (offerRetryFailStubPub) Offer([]byte) int64 { return aeron.NotConnected }
+func (offerRetryFailStubPub) Offer([]byte) aeron.OfferResult { return aeron.NotConnected }
 
 // offerRetryWitnessStubPub implements boundPublication for OfferWithRetryWitness
 // unit tests. OfferWithRetryObserved returns successPos. The method may call
 // onRetriable once per retriable status before that return.
 type offerRetryWitnessStubPub struct {
-	successPos int64
-	retriable  []int64
+	successPos aeron.OfferResult
+	retriable  []aeron.OfferResult
 }
 
 func (pub offerRetryWitnessStubPub) IsConnected() bool { return true }
@@ -130,7 +130,7 @@ func (pub offerRetryWitnessStubPub) SessionID() int32 { return 1 }
 
 func (offerRetryWitnessStubPub) Position() int64 { return 0 }
 
-func (offerRetryWitnessStubPub) Offer([]byte) int64 { return 0 }
+func (offerRetryWitnessStubPub) Offer([]byte) aeron.OfferResult { return 0 }
 
 func (offerRetryWitnessStubPub) WaitUntilConnected(context.Context) error { return nil }
 
@@ -138,7 +138,7 @@ func (pub offerRetryWitnessStubPub) OfferWithRetryObserved(
 	_ context.Context,
 	_ []byte,
 	onRetriable aeron.OfferRetriableObserver,
-) (int64, error) {
+) (aeron.OfferResult, error) {
 	for _, status := range pub.retriable {
 		onRetriable(status)
 	}
@@ -676,7 +676,7 @@ func TestOfferWithRetry_notConnected_timesOut(t *testing.T) {
 		pub.StreamID(),
 		pub.SessionID(),
 		pollHarnessShortTimeout,
-		aeron.PositionCodeName(aeron.NotConnected),
+		aeron.NotConnected.String(),
 	)
 	require.Equal(t, wantMsg, capture.lastMsg)
 }
@@ -720,7 +720,7 @@ func TestOfferWithRetry_closedPublication_failsImmediately(t *testing.T) {
 		pub.RegistrationID(),
 		pub.StreamID(),
 		pub.SessionID(),
-		aeron.PositionCodeName(aeron.Closed),
+		aeron.Closed.String(),
 		aeron.Closed,
 	)
 	require.Equal(t, wantMsg, capture.lastMsg)
@@ -756,7 +756,7 @@ func TestFailOfferWithRetry_typedErrors(t *testing.T) {
 				pub.sessionID,
 				2*time.Second,
 				pub.position,
-				aeron.PositionCodeName(aeron.BackPressured),
+				aeron.BackPressured.String(),
 			),
 		},
 		{
@@ -773,7 +773,7 @@ func TestFailOfferWithRetry_typedErrors(t *testing.T) {
 				pub.regID,
 				pub.streamID,
 				pub.sessionID,
-				aeron.PositionCodeName(aeron.UnsupportedMessageLength),
+				aeron.UnsupportedMessageLength.String(),
 				pub.position,
 			),
 		},
@@ -794,7 +794,7 @@ func TestFailOfferWithRetry_typedErrors(t *testing.T) {
 				pub.sessionID,
 				pollHarnessShortTimeout,
 				pub.position,
-				aeron.PositionCodeName(aeron.NotConnected),
+				aeron.NotConnected.String(),
 			),
 		},
 	}
@@ -995,16 +995,16 @@ func TestComputeRolloverMessageCount_table(t *testing.T) {
 }
 
 func TestOfferWithRetryWitness_unit(t *testing.T) {
-	const successPos int64 = 64
+	const successPos aeron.OfferResult = 64
 
 	for _, tt := range []struct {
 		name        string
-		retriable   []int64
+		retriable   []aeron.OfferResult
 		wantWitness bool
 	}{
 		{name: "cleanSuccess", wantWitness: false},
-		{name: "backPressured", retriable: []int64{aeron.BackPressured}, wantWitness: true},
-		{name: "adminAction", retriable: []int64{aeron.AdminAction}, wantWitness: true},
+		{name: "backPressured", retriable: []aeron.OfferResult{aeron.BackPressured}, wantWitness: true},
+		{name: "adminAction", retriable: []aeron.OfferResult{aeron.AdminAction}, wantWitness: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			pub := offerRetryWitnessStubPub{
@@ -1081,11 +1081,13 @@ func TestOfferWithRetryWitness_backPressured_returnsTrue(t *testing.T) {
 		}
 	}()
 
-	pos, witness := OfferWithRetryWitnessAfterNotify(t, pub, payload, transientSeen)
+	result, witness := OfferWithRetryWitnessAfterNotify(t, pub, payload, transientSeen)
 	stopAndAwaitDrain(t.Fatalf)
 	require.True(t, witness)
-	require.Positive(t, pos)
-	require.Greater(t, pos, pubPosBefore)
+
+	position, ok := result.Position()
+	require.True(t, ok)
+	require.Greater(t, position, pubPosBefore)
 }
 
 // TestAssertSubscribeMetadata_liveIPC proves AssertSubscribeMetadata stream,

@@ -46,8 +46,8 @@ func controlOfferUntilPositive(
 	aeronClient *aeron.Client,
 	cfg Config,
 	offerCfg ControlOfferConfig,
-	offerFn func() int64,
-) (int64, error) {
+	offerFn func() aeron.OfferResult,
+) (aeron.OfferResult, error) {
 	switch {
 	case aeronClient == nil:
 		return 0, errNilControlAeronClient
@@ -85,7 +85,7 @@ func controlOfferUntilPositive(
 
 		return checkTransportFault(ctx, aeronClient, offerCfg.transportFault)
 	}
-	var pos int64
+	var pos aeron.OfferResult
 	attempts := 0
 	for {
 		if err := ctx.Err(); err != nil {
@@ -100,7 +100,7 @@ func controlOfferUntilPositive(
 		if pos > 0 {
 			return pos, nil
 		}
-		if !aeron.IsIngressRetriable(pos) {
+		if !pos.IsBusy() {
 			return 0, aeron.PreferContextError(ctx, &ControlTerminalError{Status: pos})
 		}
 
@@ -128,13 +128,16 @@ func controlOfferUntilPositive(
 	}
 }
 
-// ControlOfferUntilPositive retries offerFn on aeron.IsIngressRetriable until
-// success, timeout, the attempt cap, a terminal publication code, or a
-// transport fault.
+// ControlOfferUntilPositive retries offerFn while [aeron.OfferResult.IsBusy]
+// holds for its result. It stops on success, timeout, the attempt cap, a
+// terminal publication code, or a transport fault.
 //
-// Calls the session's Aeron client DoWork() before each offerFn call when
-// that client has a conductor invoker.
-// Calls cfg.PollFn after a retriable code below the attempt cap.
+// Behaviour:
+//   - calls DoWork on the session Aeron client before each offerFn call, when
+//     that client has a conductor invoker
+//   - calls cfg.PollFn after a busy code below the attempt cap. Polling the
+//     response subscription clears publication back pressure when the archive
+//     replies on the response stream.
 //
 // Returns:
 //
@@ -150,13 +153,11 @@ func controlOfferUntilPositive(
 //   - Done ctx, including an earlier ctx.Deadline(): 0, ctx.Err(). Wins over
 //     every error above except a nil-argument error.
 //
-// Cap and deadline expired on one attempt: ControlOfferAttemptsError wins.
+// When the cap and the deadline expire on the same attempt,
+// ControlOfferAttemptsError wins.
 //
 // Concurrency: call from the goroutine that runs [Client.Poll]. Not safe from
 // other goroutines.
-//
-// Polling the response subscription during offer retry unblocks publication
-// backpressure when the archive replies on the response stream.
 //
 // Example:
 //
@@ -166,8 +167,8 @@ func controlOfferUntilPositive(
 func (client *Client) ControlOfferUntilPositive(
 	ctx context.Context,
 	cfg ControlOfferConfig,
-	offerFn func() int64,
-) (int64, error) {
+	offerFn func() aeron.OfferResult,
+) (aeron.OfferResult, error) {
 	if client == nil {
 		return 0, errNilSession
 	}

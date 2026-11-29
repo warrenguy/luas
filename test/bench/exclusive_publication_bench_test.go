@@ -10,13 +10,13 @@ import (
 	"github.com/warrenguy/luas/test/bench/harness"
 )
 
-var exclusivePublicationBenchSink int64
+var exclusivePublicationBenchSink aeron.OfferResult
 
 type exclusivePublicationBenchIter func(
 	b *testing.B,
 	ep *aeron.ExclusivePublication,
 	payload []byte,
-) (int64, bool)
+) (aeron.OfferResult, bool)
 
 func runExclusivePublicationBench(
 	b *testing.B,
@@ -45,7 +45,7 @@ type exclusivePublicationOfferStep func(
 	b *testing.B,
 	ep *aeron.ExclusivePublication,
 	payload []byte,
-) int64
+) aeron.OfferResult
 
 func runExclusivePublicationOfferBench(
 	b *testing.B,
@@ -56,7 +56,7 @@ func runExclusivePublicationOfferBench(
 		b *testing.B,
 		ep *aeron.ExclusivePublication,
 		payload []byte,
-	) (int64, bool) {
+	) (aeron.OfferResult, bool) {
 		pos := offer(b, ep, payload)
 		return pos, pos > 0
 	})
@@ -77,7 +77,7 @@ func BenchmarkExclusivePublicationTryClaimCommit(b *testing.B) {
 		b *testing.B,
 		ep *aeron.ExclusivePublication,
 		payload []byte,
-	) (int64, bool) {
+	) (aeron.OfferResult, bool) {
 		pos, err := harness.TryClaimCommitExclusiveWithTermOverflowReset(b, ep, payload)
 		return pos, pos > 0 && err == nil
 	})

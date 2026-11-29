@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	clusterClientBenchSink     int64
+	clusterClientBenchSink     aeron.OfferResult
 	clusterCodecBenchSink      int
 	asyncConnectBenchSink      int
 	clusterEgressPollSink      int
@@ -34,7 +34,7 @@ type aeronClusterBenchIter func(
 	b *testing.B,
 	ac *client.AeronCluster,
 	payload []byte,
-) (int64, bool)
+) (aeron.OfferResult, bool)
 
 func runAeronClusterBench(
 	b *testing.B,
@@ -62,7 +62,7 @@ type aeronClusterBenchStep func(
 	b *testing.B,
 	ac *client.AeronCluster,
 	payload []byte,
-) int64
+) aeron.OfferResult
 
 // Mirrors runExclusivePublicationOfferBench in exclusive_publication_bench_test.go;
 // keep both in sync when the offer runner contract changes.
@@ -75,7 +75,7 @@ func runAeronClusterIngressBench(
 		b *testing.B,
 		ac *client.AeronCluster,
 		payload []byte,
-	) (int64, bool) {
+	) (aeron.OfferResult, bool) {
 		pos := step(b, ac, payload)
 		return pos, pos > 0
 	})
@@ -86,7 +86,7 @@ func runAeronClusterTryClaimCommitBench(b *testing.B, payload []byte) {
 		b *testing.B,
 		ac *client.AeronCluster,
 		payload []byte,
-	) (int64, bool) {
+	) (aeron.OfferResult, bool) {
 		pos, err := harness.TryClaimCommitAeronClusterWithTermOverflowReset(b, ac, payload)
 		return pos, pos > 0 && err == nil
 	})
@@ -116,7 +116,7 @@ func BenchmarkAeronCluster_SendKeepAlive(b *testing.B) {
 		b *testing.B,
 		ac *client.AeronCluster,
 		_ []byte,
-	) int64 {
+	) aeron.OfferResult {
 		return harness.SendKeepAliveAeronClusterWithTermOverflowReset(b, ac)
 	})
 }
@@ -128,7 +128,7 @@ func BenchmarkAeronCluster_SendSnapshotRequest(b *testing.B) {
 		b *testing.B,
 		ac *client.AeronCluster,
 		_ []byte,
-	) int64 {
+	) aeron.OfferResult {
 		return harness.SendSnapshotRequestAeronClusterWithTermOverflowReset(
 			b, ac, benchAdminCorrelationID,
 		)

@@ -31,7 +31,7 @@ func TestExclusivePublication_Offer_rapid(t *testing.T) {
 		messageCount := rapid.IntRange(1, 32).Draw(t, "messageCount")
 		shift := logbuffer.PositionBitsToShift(aeron.TestPublicationTermLength)
 
-		var lastPosition int64
+		var lastPosition aeron.OfferResult
 		for i := range messageCount {
 			length := rapid.IntRange(0, maxPayload).Draw(t, fmt.Sprintf("length%d", i))
 			payload := rapid.SliceOfN(rapid.Byte(), length, length).Draw(t, fmt.Sprintf("payload%d", i))
@@ -43,9 +43,9 @@ func TestExclusivePublication_Offer_rapid(t *testing.T) {
 			}
 			lastPosition = position
 			aligned := logbuffer.AlignFragmentChunkLength(length)
-			frameStart := aeron.FragmentedMessageStartOffsetForTest(position, shift, aligned)
+			frameStart := aeron.FragmentedMessageStartOffsetForTest(int64(position), shift, aligned)
 
-			termIndex := logbuffer.IndexByPosition(position, shift)
+			termIndex := logbuffer.IndexByPosition(int64(position), shift)
 			termBuf := aeron.ExclusivePublicationTermBufferForTest(ep, termIndex)
 			frameLength := int(logbuffer.FrameLengthVolatile(termBuf, frameStart))
 			require.Equal(t, length+logbuffer.DataHeaderLength, frameLength)
@@ -122,7 +122,7 @@ func TestExclusivePublication_Offer_lengthRule_rapid(t *testing.T) {
 		length, oversized := drawOfferLength(t, ep.MaxPayloadLength(), ep.MaxMessageLength())
 		payload := make([]byte, length)
 		if oversized {
-			offer := func() int64 { return ep.Offer(payload) }
+			offer := func() aeron.OfferResult { return ep.Offer(payload) }
 			requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.UnsupportedMessageLength, offer)
 			return
 		}

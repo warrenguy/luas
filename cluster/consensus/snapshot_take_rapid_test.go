@@ -40,7 +40,7 @@ type snapshotTakeScript struct {
 	startID         int64
 	offerRetries    int
 	signalDelay     int
-	rowCodes        []int64
+	rowCodes        []aeron.OfferResult
 	closeFails      bool
 	stopOutcome     int
 	stopAboveBy     int64
@@ -109,7 +109,7 @@ func (s snapshotTakeScript) outcome() (possible []error, certain error) {
 		if code == fakeOfferAccept {
 			continue
 		}
-		if !aeron.IsOfferRetriable(code) {
+		if !code.IsRetriable() {
 			return possible, errSnapshotWrite
 		}
 		possible = append(possible, errSnapshotWrite)
@@ -211,7 +211,7 @@ func drawSnapshotTakeScript(rt *rapid.T, serviceCount int) snapshotTakeScript {
 		s.startOutcome = rapid.IntRange(scriptStartOK, scriptStartSignalNever).Draw(rt, "startOutcome")
 		s.offerRetries = rapid.IntRange(0, 2).Draw(rt, "offerRetries")
 		s.signalDelay = rapid.IntRange(0, 2).Draw(rt, "signalDelay")
-		s.rowCodes = rapid.SliceOfN(rapid.SampledFrom([]int64{
+		s.rowCodes = rapid.SliceOfN(rapid.SampledFrom([]aeron.OfferResult{
 			fakeOfferAccept,
 			aeron.BackPressured,
 			aeron.AdminAction,

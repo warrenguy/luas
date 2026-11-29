@@ -153,7 +153,7 @@ func TestConsensusModuleProxy_publishFailurePaths(t *testing.T) {
 	tests := []struct {
 		name     string
 		setup    func(t *testing.T) *ConsensusModuleProxy
-		wantCode int64
+		wantCode aeron.OfferResult
 	}{
 		{
 			name:     "nil receiver",

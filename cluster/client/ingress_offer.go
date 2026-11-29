@@ -12,7 +12,7 @@ import (
 
 // appIngressBlockedCode returns a non-zero publication code when app ingress must
 // not proceed, or 0 when session guards pass. Only CONNECTED allows ingress.
-func (ac *AeronCluster) appIngressBlockedCode() int64 {
+func (ac *AeronCluster) appIngressBlockedCode() aeron.OfferResult {
 	if ac.closed {
 		return aeron.Closed
 	}
@@ -32,7 +32,7 @@ func (ac *AeronCluster) appIngressBlockedCode() int64 {
 // is CONNECTED, tracks NotConnected before return. In AWAIT_NEW_LEADER_CONNECTION,
 // trackIngressPublicationResult(NotConnected) is a no-op; recovery uses the
 // member-map leader entry (recoveryLeaderIngress) and offerSessionKeepAlive instead.
-func (ac *AeronCluster) leaderIngressPublication() (IngressPublication, int64) {
+func (ac *AeronCluster) leaderIngressPublication() (IngressPublication, aeron.OfferResult) {
 	pub := ac.ingressPublication
 	if pub == nil || !pub.IsConnected() {
 		if pub != nil && ac.sessionState == SessionStateConnected {
@@ -46,7 +46,7 @@ func (ac *AeronCluster) leaderIngressPublication() (IngressPublication, int64) {
 // leaderIngressForAppOffer is the app ingress entrypoint: session guards then
 // leaderIngressPublication. Used by Offer, TryClaim, SendKeepAlive, and
 // SendSnapshotRequest.
-func (ac *AeronCluster) leaderIngressForAppOffer() (IngressPublication, int64) {
+func (ac *AeronCluster) leaderIngressForAppOffer() (IngressPublication, aeron.OfferResult) {
 	if code := ac.appIngressBlockedCode(); code != 0 {
 		return nil, code
 	}
@@ -58,12 +58,13 @@ func (ac *AeronCluster) leaderIngressForAppOffer() (IngressPublication, int64) {
 // In AWAIT_NEW_LEADER_CONNECTION only MaxPositionExceeded and positive positions
 // alter state; Closed and NotConnected are intentional no-ops (recovery retries or
 // pollTransportDisconnect handles transport loss).
-func (ac *AeronCluster) trackIngressPublicationResult(result int64) {
+func (ac *AeronCluster) trackIngressPublicationResult(result aeron.OfferResult) {
 	if ac.closed {
 		return
 	}
 	switch ac.sessionState {
 	case SessionStateConnected:
+		//exhaustive:ignore other codes and positions leave the state unchanged
 		switch result {
 		case aeron.NotConnected, aeron.Closed:
 			ac.handleDisconnected()
@@ -71,6 +72,7 @@ func (ac *AeronCluster) trackIngressPublicationResult(result int64) {
 			ac.enterPendingClose()
 		}
 	case SessionStateAwaitNewLeaderConnection:
+		//exhaustive:ignore other codes and positions fall to default
 		switch result {
 		case aeron.MaxPositionExceeded:
 			ac.enterPendingClose()
@@ -103,7 +105,7 @@ func (ac *AeronCluster) trackIngressPublicationResult(result int64) {
 // pollStateChanges.
 //
 // For paced retry, see IngressOfferUntilPositive (ingress_retry.go).
-func (ac *AeronCluster) Offer(payload []byte) int64 {
+func (ac *AeronCluster) Offer(payload []byte) aeron.OfferResult {
 	pub, code := ac.leaderIngressForAppOffer()
 	if pub == nil {
 		return code
@@ -128,23 +130,22 @@ func (ac *AeronCluster) Offer(payload []byte) int64 {
 	return position
 }
 
-// TryClaim reserves ingress frame space for payloadLength application bytes plus the
-// SessionMessageHeader. Like Aeron TryClaim, only a single unfragmented frame is
-// produced; header+payload must fit ingressPublication.MaxPayloadLength(). Maximum
-// application payload is MaxPayloadLength()-SessionHeaderLength(). Unlike Offer,
-// which on concurrent *aeron.Publication may fragment totals larger than
-// maxPayloadLength via OfferWithOffset, oversize TryClaim returns a non-nil err rather
-// than fragmenting. Returns Aeron operational codes via position when err is nil;
-// programmer errors (negative length, oversize claim) return a non-nil err.
-// EncodeIngressHeader failure best-effort aborts the claim; abort cleanup errors
-// do not override the encode error.
+// TryClaim reserves one unfragmented ingress frame for payloadLength
+// application bytes plus the SessionMessageHeader. The application payload
+// limit is MaxPayloadLength()-SessionHeaderLength(). Unlike Offer, TryClaim
+// does not fragment.
 //
-// TryClaim/CommitClaim are not atomically retried: a failed CommitClaim or operational
-// code on TryClaim leaves the claim state caller-owned.
+// Returns:
+//   - a non-nil err for a negative or oversize payloadLength
+//   - the EncodeIngressHeader error after a best-effort abort of the claim.
+//     An abort error does not replace it.
+//   - otherwise the claim and an Aeron offer result
 //
-// Do not wrap claim+commit in IngressOfferUntilPositive offerFn without explicit
-// AbortClaim on retry paths.
-func (ac *AeronCluster) TryClaim(payloadLength int) (IngressClaim, int64, error) {
+// TryClaim and CommitClaim do not retry. After a failed CommitClaim or a
+// failure code from TryClaim, the caller owns the claim state. An
+// IngressOfferUntilPositive offerFn that claims and commits must call
+// AbortClaim before it retries.
+func (ac *AeronCluster) TryClaim(payloadLength int) (IngressClaim, aeron.OfferResult, error) {
 	if payloadLength < 0 {
 		return IngressClaim{}, 0, fmt.Errorf("cluster client: negative payload length %d", payloadLength)
 	}
@@ -153,15 +154,17 @@ func (ac *AeronCluster) TryClaim(payloadLength int) (IngressClaim, int64, error)
 		return IngressClaim{}, code, nil
 	}
 	totalLen := SessionHeaderLength() + payloadLength
-	termIndex, frameOffset, position, err := pub.TryClaim(totalLen)
+	termIndex, frameOffset, result, err := pub.TryClaim(totalLen)
 	if err != nil {
 		return IngressClaim{}, 0, err
 	}
-	if position < 0 {
-		ac.trackIngressPublicationResult(position)
-		return IngressClaim{}, position, nil
+	if result < 0 {
+		ac.trackIngressPublicationResult(result)
+		return IngressClaim{}, result, nil
 	}
-	if position == 0 {
+
+	position, ok := result.Position()
+	if !ok {
 		return IngressClaim{}, 0, nil
 	}
 	// TermBuffer from IngressPublication; claim length already validated by TryClaim.
@@ -179,7 +182,7 @@ func (ac *AeronCluster) TryClaim(payloadLength int) (IngressClaim, int64, error)
 		leadershipTermID: ac.leadershipTermID,
 		publication:      pub,
 	}
-	return claim, position, nil
+	return claim, result, nil
 }
 
 // CommitClaim copies payload into the claimed frame and commits the publication claim.
@@ -197,7 +200,10 @@ func (ac *AeronCluster) TryClaim(payloadLength int) (IngressClaim, int64, error)
 // detects that transport loss (intentional asymmetry with Offer/TryClaim).
 //
 // Claim+retry caveats: see TryClaim godoc.
-func (ac *AeronCluster) CommitClaim(claim IngressClaim, payload []byte) (int64, error) {
+func (ac *AeronCluster) CommitClaim(
+	claim IngressClaim,
+	payload []byte,
+) (aeron.OfferResult, error) {
 	if ac.closed || ac.sessionState == SessionStatePendingClose {
 		return aeron.Closed, nil
 	}
@@ -206,7 +212,7 @@ func (ac *AeronCluster) CommitClaim(claim IngressClaim, payload []byte) (int64, 
 		return aeron.NotConnected, nil
 	}
 	var (
-		code   int64
+		code   aeron.OfferResult
 		commit bool
 		err    error
 	)
@@ -245,7 +251,7 @@ func (ac *AeronCluster) CommitClaim(claim IngressClaim, payload []byte) (int64, 
 	if err := pub.Commit(claim.TermIndex, claim.FrameOffset); err != nil {
 		return 0, err
 	}
-	return claim.Position, nil
+	return aeron.OfferResult(claim.Position), nil
 }
 
 // AbortClaim best-effort aborts an in-flight ingress claim on claim.publication.
@@ -273,7 +279,7 @@ func abortIngressClaim(pub IngressPublication, termIndex, frameOffset int) error
 func (ac *AeronCluster) offerTrackedControlFrame(
 	pub IngressPublication,
 	encode func(scratch []byte) (end int, ok bool),
-) int64 {
+) aeron.OfferResult {
 	if pub == nil || pub.IsClosed() {
 		return aeron.NotConnected
 	}
@@ -287,7 +293,7 @@ func (ac *AeronCluster) offerTrackedControlFrame(
 }
 
 // offerSessionKeepAlive offers SessionKeepAlive on pub and tracks the result.
-func (ac *AeronCluster) offerSessionKeepAlive(pub IngressPublication) int64 {
+func (ac *AeronCluster) offerSessionKeepAlive(pub IngressPublication) aeron.OfferResult {
 	actingVersion := uint16(clusterwire.SessionKeepAliveSbeSchemaVersion)
 	fields := codecs.SessionKeepAliveFields{
 		LeadershipTermID: ac.leadershipTermID,
@@ -316,7 +322,7 @@ func (ac *AeronCluster) offerSessionKeepAlive(pub IngressPublication) int64 {
 // SendKeepAlive does not.
 //
 // For paced retry, see SendKeepAliveUntilPositive (ingress_retry.go).
-func (ac *AeronCluster) SendKeepAlive() int64 {
+func (ac *AeronCluster) SendKeepAlive() aeron.OfferResult {
 	pub, code := ac.leaderIngressForAppOffer()
 	if pub == nil {
 		return code
@@ -329,7 +335,7 @@ func (ac *AeronCluster) SendKeepAlive() int64 {
 func (ac *AeronCluster) offerSnapshotRequest(
 	pub IngressPublication,
 	correlationID int64,
-) int64 {
+) aeron.OfferResult {
 	actingVersion := uint16(clusterwire.AdminRequestSbeSchemaVersion)
 	fields := codecs.AdminRequestFields{
 		LeadershipTermID: ac.leadershipTermID,
@@ -365,7 +371,7 @@ func (ac *AeronCluster) offerSnapshotRequest(
 // connected leader ingress.
 //
 // For paced retry, see IngressOfferUntilPositive.
-func (ac *AeronCluster) SendSnapshotRequest(correlationID int64) int64 {
+func (ac *AeronCluster) SendSnapshotRequest(correlationID int64) aeron.OfferResult {
 	pub, code := ac.leaderIngressForAppOffer()
 	if pub == nil {
 		return code

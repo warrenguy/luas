@@ -83,7 +83,7 @@ func requireExclusiveFragmentedOffer(
 
 	maxPayload := ep.MaxPayloadLengthForTest()
 	length := len(payload)
-	position = aeron.OfferRetryForTest(ep, payload)
+	position = int64(aeron.OfferRetryForTest(ep, payload))
 	require.Positive(tb, position)
 
 	termBuf, frameStart := exclusiveFragmentedMessageAtPosition(ep, position, length, maxPayload)
@@ -143,7 +143,7 @@ func TestExclusivePublication_FragmentedOffer_atMaxPayloadLength(t *testing.T) {
 	position := aeron.OfferRetryForTest(ep, payload)
 	require.Positive(t, position)
 
-	frames := readExclusiveFragmentedFramesAtPosition(t, ep, position, maxPayload, maxPayload)
+	frames := readExclusiveFragmentedFramesAtPosition(t, ep, int64(position), maxPayload, maxPayload)
 	requireUnfragmentedFrame(t, frames, payload)
 }
 
@@ -171,7 +171,7 @@ func TestExclusivePublication_Offer_mtuAboveMaxMessageLength(t *testing.T) {
 		func(position int64, length int) []aeron.FragmentedFrameForTest {
 			return readExclusiveFragmentedFramesAtPosition(t, ep, position, length, ep.MaxPayloadLength())
 		},
-		func(wantStatus int64, offer func() int64) {
+		func(wantStatus aeron.OfferResult, offer func() aeron.OfferResult) {
 			requireRejectedExclusiveOfferLeavesTermClean(t, ep, wantStatus, offer)
 		},
 	)
@@ -198,9 +198,9 @@ func TestExclusivePublication_FragmentedOffer_termRolloverRetry(t *testing.T) {
 	require.Positive(t, position)
 
 	shift := logbuffer.PositionBitsToShift(aeron.TestPublicationTermLength)
-	require.NotEqual(t, 0, logbuffer.IndexByPosition(position, shift))
+	require.NotEqual(t, 0, logbuffer.IndexByPosition(int64(position), shift))
 
-	frames := readExclusiveFragmentedFramesAtPosition(t, ep, position, length, maxPayload)
+	frames := readExclusiveFragmentedFramesAtPosition(t, ep, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 	requireReassembledPayload(t, frames, payload)
 }
@@ -222,7 +222,7 @@ func TestExclusivePublication_FragmentedOffer_withOffset(t *testing.T) {
 	position := aeron.OfferWithOffsetRetryForTest(ep, buffer, 2, length)
 	require.Positive(t, position)
 
-	frames := readExclusiveFragmentedFramesAtPosition(t, ep, position, length, maxPayload)
+	frames := readExclusiveFragmentedFramesAtPosition(t, ep, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 	require.Len(t, frames[0].Payload, maxPayload)
 	require.Len(t, frames[1].Payload, 1)
@@ -237,9 +237,14 @@ func TestExclusivePublication_FragmentedOffer_statusPaths(t *testing.T) {
 	t.Run("BackPressured", func(t *testing.T) {
 		ep, _ := setupExclusivePublicationWithLimitReaderAtPosition(t, 500_000, 500_000)
 		payload := make([]byte, fragmentedLength(ep))
-		requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.BackPressured, func() int64 {
-			return ep.Offer(payload)
-		})
+		requireRejectedExclusiveOfferLeavesTermClean(
+			t,
+			ep,
+			aeron.BackPressured,
+			func() aeron.OfferResult {
+				return ep.Offer(payload)
+			},
+		)
 	})
 
 	t.Run("NotConnected", func(t *testing.T) {
@@ -247,7 +252,7 @@ func TestExclusivePublication_FragmentedOffer_statusPaths(t *testing.T) {
 		cfg.IsConnected = 0
 		ep := aeron.NewTestExclusivePublication(t, cfg, 0)
 		payload := make([]byte, fragmentedLength(ep))
-		requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.NotConnected, func() int64 {
+		requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.NotConnected, func() aeron.OfferResult {
 			return ep.Offer(payload)
 		})
 	})
@@ -292,9 +297,14 @@ func requireOversizedExclusiveOfferLeavesTermClean(tb testing.TB, ep *aeron.Excl
 	require.Greater(tb, ep.MaxMessageLength(), ep.MaxPayloadLength())
 
 	payload := make([]byte, ep.MaxMessageLength()+1)
-	requireRejectedExclusiveOfferLeavesTermClean(tb, ep, aeron.UnsupportedMessageLength, func() int64 {
-		return ep.Offer(payload)
-	})
+	requireRejectedExclusiveOfferLeavesTermClean(
+		tb,
+		ep,
+		aeron.UnsupportedMessageLength,
+		func() aeron.OfferResult {
+			return ep.Offer(payload)
+		},
+	)
 }
 
 func TestExclusivePublication_MaxPositionExceeded_fragmented(t *testing.T) {
@@ -304,7 +314,12 @@ func TestExclusivePublication_MaxPositionExceeded_fragmented(t *testing.T) {
 		int64(1)<<62,
 	)
 	maxPayload := ep.MaxPayloadLengthForTest()
-	requireRejectedExclusiveOfferLeavesTermClean(t, ep, aeron.MaxPositionExceeded, func() int64 {
-		return ep.Offer(make([]byte, maxPayload+1))
-	})
+	requireRejectedExclusiveOfferLeavesTermClean(
+		t,
+		ep,
+		aeron.MaxPositionExceeded,
+		func() aeron.OfferResult {
+			return ep.Offer(make([]byte, maxPayload+1))
+		},
+	)
 }

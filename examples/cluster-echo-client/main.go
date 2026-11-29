@@ -135,10 +135,10 @@ func sendPing(session *client.AeronCluster) {
 	case pos > 0:
 		log.Printf("cluster-echo-client: offered ping at position %d", pos)
 
-	case aeron.IsIngressRetriable(pos):
+	case pos.IsBusy():
 
 	default:
-		log.Fatalf("cluster-echo-client: ingress offer failed: %s", aeron.PositionCodeName(pos))
+		log.Fatalf("cluster-echo-client: ingress offer failed: %s", pos.String())
 	}
 }
 

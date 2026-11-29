@@ -86,7 +86,7 @@ type sessionRecorder struct {
 	backgroundCalls int
 
 	echo        bool
-	echoResults []int64
+	echoResults []aeron.OfferResult
 }
 
 func (s *sessionRecorder) Start(service.Cluster) error {
@@ -130,7 +130,7 @@ func (s *sessionRecorder) SessionMessage(
 	if !s.echo {
 		return
 	}
-	var result int64
+	var result aeron.OfferResult
 	if session != nil {
 		result = session.Offer(payload)
 	}

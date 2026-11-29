@@ -127,7 +127,7 @@ func ingressOfferUntilPositive(
 	session *client.AeronCluster,
 	hadClientError *atomic.Bool,
 	offerTimeout time.Duration,
-	offer func() int64,
+	offer func() aeron.OfferResult,
 ) int64 {
 	t.Helper()
 	offerCtx := t.Context()
@@ -140,7 +140,7 @@ func ingressOfferUntilPositive(
 		offerCtx,
 		client.IngressOfferConfig{
 			IdleStrategy: idlestrategy.NewSleeping(aeron.DefaultIdleSleepDuration),
-		}, func() int64 {
+		}, func() aeron.OfferResult {
 			require.False(t, hadClientError.Load(), "transport error during offer")
 			return offer()
 		},
@@ -153,7 +153,7 @@ func ingressOfferUntilPositive(
 			hadClientError.Load(),
 		)
 	}
-	return pos
+	return int64(pos)
 }
 
 func pollEgressUntil(
@@ -222,7 +222,7 @@ func roundTripEcho(
 	*echoed = nil
 	pos := ingressOfferUntilPositive(
 		t, session, hadClientError, offerTimeout,
-		func() int64 { return session.Offer(payload) },
+		func() aeron.OfferResult { return session.Offer(payload) },
 	)
 	pollEchoUntilMessage(t, aeronClient, session, hadClientError, echoed, echoTimeout)
 	require.Equal(t, payload, *echoed)
@@ -269,7 +269,7 @@ func roundTripAdminSnapshot(
 	capture.wantCorrelationID = correlationID
 	pos := ingressOfferUntilPositive(
 		t, session, hadClientError, harness.ConnectedPollTimeout,
-		func() int64 { return session.SendSnapshotRequest(correlationID) },
+		func() aeron.OfferResult { return session.SendSnapshotRequest(correlationID) },
 	)
 	pollAdminUntilResponse(
 		t, aeronClient, session, hadClientError, capture, adminSmokeTimeout,

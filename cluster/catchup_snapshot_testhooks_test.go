@@ -271,7 +271,7 @@ type catchupSnapshotPublication struct {
 	stopPosition int64
 }
 
-func (p *catchupSnapshotPublication) Offer(buffer []byte) int64 {
+func (p *catchupSnapshotPublication) Offer(buffer []byte) aeron.OfferResult {
 	return p.inner.Offer(buffer)
 }
 

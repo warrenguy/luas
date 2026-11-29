@@ -345,8 +345,8 @@ func TestArchiveClient_stopRecordingByIdentity(t *testing.T) {
 		true,
 		false,
 	)
-	recordedPosition := harness.OfferWithRetry(t, pub, []byte("recorded"))
-	require.Positive(t, recordedPosition)
+	recordedPosition, ok := harness.OfferWithRetry(t, pub, []byte("recorded")).Position()
+	require.True(t, ok)
 	counters, err := aeronA.CountersReader()
 	require.NoError(t, err)
 	harness.PollClientUntilTransportClean(

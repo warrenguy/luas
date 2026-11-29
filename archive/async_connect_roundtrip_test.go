@@ -87,7 +87,7 @@ func TestAsyncConnect_connectAndKeepAliveRoundtrip(t *testing.T) {
 		harness.Client,
 		cfg,
 		ControlOfferConfig{PollFn: result.Poller.Poll},
-		func() int64 {
+		func() aeron.OfferResult {
 			position, _ := result.Proxy.TryKeepAlive(
 				result.ControlSessionID,
 				keepAliveCorrelation,

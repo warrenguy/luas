@@ -66,7 +66,7 @@ func TestResetInMemPublicationTermForBench_allowsOfferAfterTermFill(t *testing.T
 	log := newInMemBenchTermLog(pub.meta, pub.termBuffers, pub.termBufferLength)
 	payload := make([]byte, 64)
 
-	requireInMemBenchTermFilled(t, log, func() int64 { return pub.Offer(payload) })
+	requireInMemBenchTermFilled(t, log, func() OfferResult { return pub.Offer(payload) })
 	ResetInMemPublicationTermForBench(pub)
 	requireInMemBenchTermRestored(t, log, cfg)
 
@@ -80,7 +80,7 @@ func TestResetInMemPublicationTermForBench_pairOfferPollAfterFill(t *testing.T) 
 	log := newInMemBenchTermLog(pub.meta, pub.termBuffers, pub.termBufferLength)
 	payload := []byte{1, 2, 3, 4}
 
-	requireInMemBenchTermFilled(t, log, func() int64 { return pub.Offer(payload) })
+	requireInMemBenchTermFilled(t, log, func() OfferResult { return pub.Offer(payload) })
 
 	ResetInMemPublicationTermForBench(pub)
 	SetImageSubscriberPositionForBench(image, 0)
@@ -107,7 +107,8 @@ func TestResetInMemExclusivePublicationTermForBench_allowsOfferAfterTermFill(t *
 	log := newInMemBenchTermLog(ep.meta, ep.termBuffers, ep.termBufferLength)
 	payload := make([]byte, 64)
 
-	resetInMemBenchExclusiveTermAfterFill(t, ep, log, cfg, func() int64 { return ep.Offer(payload) })
+	offer := func() OfferResult { return ep.Offer(payload) }
+	resetInMemBenchExclusiveTermAfterFill(t, ep, log, cfg, offer)
 
 	pos := ep.Offer(payload)
 	require.Positive(t, pos)
@@ -121,7 +122,8 @@ func TestResetInMemExclusivePublicationTermForBench_allowsTryClaimCommitAfterTer
 	log := newInMemBenchTermLog(ep.meta, ep.termBuffers, ep.termBufferLength)
 	payload := make([]byte, 32)
 
-	resetInMemBenchExclusiveTermAfterFill(t, ep, log, cfg, func() int64 { return ep.Offer(payload) })
+	offer := func() OfferResult { return ep.Offer(payload) }
+	resetInMemBenchExclusiveTermAfterFill(t, ep, log, cfg, offer)
 
 	termIndex, frameOffset, position, err := ep.TryClaim(len(payload))
 	require.NoError(t, err)
@@ -225,8 +227,8 @@ func TestBenchFixture_untrackedPublicationsPanic(t *testing.T) {
 	}
 }
 
-func fillUntilNegativeOffer(offer func() int64) int64 {
-	var last int64
+func fillUntilNegativeOffer(offer func() OfferResult) OfferResult {
+	var last OfferResult
 	for range 10_000 {
 		last = offer()
 		if last < 0 {
@@ -244,7 +246,7 @@ func mustInMemBenchRawTail(t *testing.T, log inMemBenchTermLog, partition int) i
 	return rawTail
 }
 
-func requireInMemBenchTermFilled(t *testing.T, log inMemBenchTermLog, offer func() int64) {
+func requireInMemBenchTermFilled(t *testing.T, log inMemBenchTermLog, offer func() OfferResult) {
 	t.Helper()
 
 	last := fillUntilNegativeOffer(offer)
@@ -257,7 +259,7 @@ func resetInMemBenchExclusiveTermAfterFill(
 	ep *ExclusivePublication,
 	log inMemBenchTermLog,
 	cfg inMemPublicationLogConfig,
-	offer func() int64,
+	offer func() OfferResult,
 ) {
 	t.Helper()
 

@@ -106,12 +106,12 @@ func (r *asyncSignalRequest) close(tracker RecordingSignalHandler) {
 }
 
 // controlOfferResult maps one Proxy Try result to the TryOffer contract.
-func controlOfferResult(position int64, accepted bool) (bool, error) {
+func controlOfferResult(result aeron.OfferResult, accepted bool) (bool, error) {
 	if accepted {
 		return true, nil
 	}
-	if aeron.IsIngressRetriable(position) {
+	if result.IsBusy() {
 		return false, nil
 	}
-	return false, &ControlTerminalError{Status: position}
+	return false, &ControlTerminalError{Status: result}
 }

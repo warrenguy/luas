@@ -197,7 +197,7 @@ func TestPublication_FragmentedOffer_twoFrames(t *testing.T) {
 	position := aeron.OfferRetryForTest(pub, payload)
 	require.Positive(t, position)
 
-	frames := readFragmentedFramesAtPosition(t, pub, position, length, maxPayload)
+	frames := readFragmentedFramesAtPosition(t, pub, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 	require.Len(t, frames[0].Payload, maxPayload)
 	require.Len(t, frames[1].Payload, 1)
@@ -217,7 +217,7 @@ func TestPublication_FragmentedOffer_threeFrames(t *testing.T) {
 	position := aeron.OfferRetryForTest(pub, payload)
 	require.Positive(t, position)
 
-	frames := readFragmentedFramesAtPosition(t, pub, position, length, maxPayload)
+	frames := readFragmentedFramesAtPosition(t, pub, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 
 	for i, frame := range frames {
@@ -256,10 +256,10 @@ func TestPublication_FragmentedOffer_termRolloverRetry(t *testing.T) {
 	require.NotEqual(
 		t,
 		0,
-		logbuffer.IndexByPosition(position, shift),
+		logbuffer.IndexByPosition(int64(position), shift),
 	)
 
-	frames := readFragmentedFramesAtPosition(t, pub, position, length, maxPayload)
+	frames := readFragmentedFramesAtPosition(t, pub, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 	requireReassembledPayload(t, frames, payload)
 }
@@ -277,7 +277,7 @@ func TestPublication_FragmentedOffer_withOffset(t *testing.T) {
 	position := aeron.OfferWithOffsetRetryForTest(pub, buffer, 2, length)
 	require.Positive(t, position)
 
-	frames := readFragmentedFramesAtPosition(t, pub, position, length, maxPayload)
+	frames := readFragmentedFramesAtPosition(t, pub, int64(position), length, maxPayload)
 	requireFragmentedMessageShape(t, frames, length, maxPayload)
 	require.Len(t, frames[0].Payload, maxPayload)
 	require.Len(t, frames[1].Payload, 1)
@@ -287,14 +287,14 @@ func TestPublication_FragmentedOffer_withOffset(t *testing.T) {
 // offerVariantPublication is the offer surface that both publication types
 // share.
 type offerVariantPublication interface {
-	OfferWithOffset(buffer []byte, offset, length int) int64
+	OfferWithOffset(buffer []byte, offset, length int) aeron.OfferResult
 	OfferWithReservedValue(
 		buffer []byte,
 		offset int,
 		length int,
 		supplier aeron.ReservedValueSupplier,
-	) int64
-	OfferVector(vectors [][]byte, supplier aeron.ReservedValueSupplier) int64
+	) aeron.OfferResult
+	OfferVector(vectors [][]byte, supplier aeron.ReservedValueSupplier) aeron.OfferResult
 	Position() int64
 	MaxPayloadLength() int
 	MaxMessageLength() int
@@ -341,7 +341,7 @@ type offerVariantForm struct {
 		payload []byte,
 		cuts []int,
 		supplier aeron.ReservedValueSupplier,
-	) int64
+	) aeron.OfferResult
 }
 
 var offerVariantForms = []offerVariantForm{
@@ -353,7 +353,7 @@ var offerVariantForms = []offerVariantForm{
 			payload []byte,
 			cuts []int,
 			supplier aeron.ReservedValueSupplier,
-		) int64 {
+		) aeron.OfferResult {
 			guard := bytes.Repeat([]byte{0xEE}, len(cuts))
 			buffer := slices.Concat(guard, payload, guard)
 			return pub.OfferWithReservedValue(buffer, len(guard), len(payload), supplier)
@@ -367,7 +367,7 @@ var offerVariantForms = []offerVariantForm{
 			payload []byte,
 			cuts []int,
 			supplier aeron.ReservedValueSupplier,
-		) int64 {
+		) aeron.OfferResult {
 			vectors := make([][]byte, 0, len(cuts)+1)
 			start := 0
 			for _, cut := range cuts {
@@ -555,7 +555,7 @@ func requireVariantOffer(
 	subject offerVariantPublication,
 	payload []byte,
 	withSupplier bool,
-) int64 {
+) aeron.OfferResult {
 	tb.Helper()
 
 	recorder := &reservedValueRecorder{

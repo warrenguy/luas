@@ -21,33 +21,35 @@ func (pub *Publication) WaitUntilConnected(ctx context.Context) error {
 func (pub *Publication) OfferWithRetry(
 	ctx context.Context,
 	payload []byte,
-) (int64, error) {
+) (OfferResult, error) {
 	return pub.OfferWithRetryObserved(ctx, payload, nil)
 }
 
-// OfferWithRetryObserved offers payload until success (position > 0), timeout,
-// stall, or terminal code.
+// OfferWithRetryObserved offers payload until success, a terminal code, a
+// stall, or [Config.PublicationOfferTimeout]. In invoker mode it calls client
+// DoWork between offers.
 //
-// Retries up to [Config.PublicationOfferTimeout]. Calls client DoWork
-// between offers in invoker mode.
+// Behaviour:
+//   - retries while [OfferResult.IsRetriable] holds
+//   - sleeps [DefaultIdleSleepDuration] after BackPressured or NotConnected
+//   - calls onRetriable after BackPressured or AdminAction, before the retry
 //
-// Retries while [IsOfferRetriable]: BackPressured, AdminAction, NotConnected.
-// Sleeps [DefaultIdleSleepDuration] on BackPressured and NotConnected.
-// Invokes onRetriable on BackPressured or AdminAction before retry.
+// Returns:
+//   - the position (>0) and nil on success
+//   - [OfferStallError] when the position does not advance within
+//     [OfferStallTimeout] of the effective timeout
+//   - [OfferTerminalError] on a code that is not retriable
+//   - [OfferTimeoutError] when the timeout passes
+//   - [ErrClientNotBound] when the publication is unbound
 //
-// Stall without position advance for [OfferStallTimeout] of the effective bound
-// maps to [OfferStallError]. Non-retriable codes map to [OfferTerminalError]
-// ([PositionCodeName] in Error()). Expiry maps to [OfferTimeoutError]. All use
-// [PreferContextError] against ctx.
-//
-// Not for cluster ingress or archive control loops ([IsIngressRetriable]).
-//
-// Returns [ErrClientNotBound] when unbound.
+// Each error passes through [PreferContextError] with ctx. Cluster ingress
+// and archive control loops stop on NotConnected and use [OfferResult.IsBusy]
+// instead.
 func (pub *Publication) OfferWithRetryObserved(
 	ctx context.Context,
 	payload []byte,
 	onRetriable OfferRetriableObserver,
-) (int64, error) {
+) (OfferResult, error) {
 	if pub.client == nil {
 		return 0, ErrClientNotBound
 	}
@@ -66,7 +68,7 @@ func (ep *ExclusivePublication) WaitUntilConnected(ctx context.Context) error {
 func (ep *ExclusivePublication) OfferWithRetry(
 	ctx context.Context,
 	payload []byte,
-) (int64, error) {
+) (OfferResult, error) {
 	return ep.OfferWithRetryObserved(ctx, payload, nil)
 }
 
@@ -75,7 +77,7 @@ func (ep *ExclusivePublication) OfferWithRetryObserved(
 	ctx context.Context,
 	payload []byte,
 	onRetriable OfferRetriableObserver,
-) (int64, error) {
+) (OfferResult, error) {
 	if ep.client == nil {
 		return 0, ErrClientNotBound
 	}

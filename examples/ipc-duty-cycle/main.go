@@ -101,10 +101,10 @@ func main() {
 				seq++
 				nextOffer = now.Add(offerInterval)
 				work++
-			} else if !aeron.IsOfferRetriable(result) {
+			} else if !result.IsRetriable() {
 				log.Printf(
 					"ipc-duty-cycle: offer terminal: %s",
-					aeron.PositionCodeName(result),
+					result.String(),
 				)
 				stop()
 				break

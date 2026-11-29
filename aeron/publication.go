@@ -64,6 +64,10 @@ type Publication struct {
 // ChannelEndpointStatusActive mirrors Java ChannelEndpointStatus.ACTIVE.
 const ChannelEndpointStatusActive = cnc.ChannelEndpointStatusActive
 
+// ChannelEndpointStatusNoIDAllocated mirrors Java
+// ChannelEndpointStatus.NO_ID_ALLOCATED.
+const ChannelEndpointStatusNoIDAllocated = cnc.ChannelEndpointStatusNoIDAllocated
+
 // RegistrationID returns the correlation id of the add command for this
 // publication. Each add gets its own id, even when several adds share one
 // driver publication. See OriginalRegistrationID.
@@ -146,28 +150,24 @@ func (pub *Publication) MaxMessageLength() int {
 	return pub.maxMessageLength
 }
 
-// Offer publishes a message from buffer. Unfragmented payloads fit one DATA
-// frame; larger payloads up to maxMessageLength split into fragments.
+// Offer publishes buffer as one message. A payload above maxPayloadLength
+// splits into fragments, up to maxMessageLength.
 //
-// Returns a new stream position (>0) or a negative status code (see publication_codes.go).
-//
-// See also PositionCodeName, IsOfferRetriable.
-func (pub *Publication) Offer(buffer []byte) int64 {
+// Returns the new stream position (>0) or a negative [OfferResult] code.
+func (pub *Publication) Offer(buffer []byte) OfferResult {
 	return pub.OfferWithOffset(buffer, 0, len(buffer))
 }
 
-// OfferWithOffset publishes length bytes from buffer[offset:offset+length].
-// It is OfferWithReservedValue with a nil supplier.
+// OfferWithOffset publishes buffer[offset:offset+length] as one message. It
+// is OfferWithReservedValue with a nil supplier.
 //
-// Negative length or invalid offset/length bounds panic (Java IllegalArgumentException).
+// A length up to maxPayloadLength takes one DATA frame. A longer length up to
+// maxMessageLength splits into BEGIN, middle, and END fragments. Any other
+// length returns UnsupportedMessageLength without a limit read.
 //
-// length <= maxPayloadLength uses a single DATA frame; larger payloads up to
-// maxMessageLength split across BEGIN/middle/END fragments (ConcurrentPublication.offer).
-//
-// Any other length returns UnsupportedMessageLength without a limit read.
-//
-// See also PositionCodeName, IsOfferRetriable.
-func (pub *Publication) OfferWithOffset(buffer []byte, offset, length int) int64 {
+// Panics on a negative length or out-of-range bounds, as Java throws
+// IllegalArgumentException.
+func (pub *Publication) OfferWithOffset(buffer []byte, offset, length int) OfferResult {
 	// The unfragmented success path does not call a helper. It repeats the
 	// offerMessage reservation. A change to one must change the other.
 	//
@@ -255,7 +255,7 @@ func (pub *Publication) OfferWithOffset(buffer []byte, offset, length int) int64
 	copy(frame[logbuffer.DataHeaderLength:], payload)
 	atomicbuffer.Wrap(frame).PutInt32Release(logbuffer.OffsetFrameLength, frameLength)
 
-	return position
+	return OfferResult(position)
 }
 
 // OfferWithReservedValue publishes length bytes from
@@ -274,7 +274,7 @@ func (pub *Publication) OfferWithReservedValue(
 	offset int,
 	length int,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	// The unsigned compares reject negative values too. A closed publication
 	// returns Closed before the bounds panic. offerMessage runs the closed
 	// check once the bounds pass.
@@ -304,7 +304,10 @@ func (pub *Publication) OfferWithReservedValue(
 //
 // OfferVector does not retain vectors. A caller may pass a slice of a stack
 // array.
-func (pub *Publication) OfferVector(vectors [][]byte, supplier ReservedValueSupplier) int64 {
+func (pub *Publication) OfferVector(
+	vectors [][]byte,
+	supplier ReservedValueSupplier,
+) OfferResult {
 	payload := newOfferPayload(vectors)
 	return pub.offerMessage(&payload, supplier)
 }
@@ -312,7 +315,10 @@ func (pub *Publication) OfferVector(vectors [][]byte, supplier ReservedValueSupp
 // offerMessage publishes payload for OfferWithReservedValue and
 // OfferVector. A closed publication returns Closed and does not call the
 // supplier.
-func (pub *Publication) offerMessage(payload *offerPayload, supplier ReservedValueSupplier) int64 {
+func (pub *Publication) offerMessage(
+	payload *offerPayload,
+	supplier ReservedValueSupplier,
+) OfferResult {
 	// Repeats the OfferWithOffset reservation and its volatile read order. A
 	// change to one must change the other.
 	//
@@ -399,33 +405,26 @@ func (pub *Publication) offerMessage(payload *offerPayload, supplier ReservedVal
 		atomicbuffer.Wrap(frame).PutInt32Release(logbuffer.OffsetFrameLength, frameLength)
 	}
 
-	return position
+	return OfferResult(position)
 }
 
-// TryClaim reserves aligned space for an unfragmented message.
+// TryClaim reserves aligned space for one unfragmented message.
 //
-// Caller contract:
-//
-//  1. err != nil: length is invalid (negative or exceeds maxPayloadLength).
-//     Must not retry (Java IllegalArgumentException).
-//  2. position > 0: claim succeeded. Fill the reserved frame, then Commit or
-//     Abort with the returned termIndex and frameOffset. Commit/Abort must use
-//     these values, not the currently active term. termIndex selects the claim
-//     partition until BufferClaim consolidates the API.
-//  3. position < 0: operational status (publication_codes.go):
-//     - BackPressured, NotConnected: retry after an idle strategy
-//     - AdminAction: retry immediately in a tight loop
-//     - Closed, MaxPositionExceeded: stop publishing on this handle
-//
-// See also PositionCodeName, IsOfferRetriable.
-//
-// Typical retry loop: return on err != nil; return on success or a terminal
-// status. For transport-level retries use IsOfferRetriable with DoWork between
-// attempts. After BackPressured or NotConnected, pace with an idle strategy.
-// Only AdminAction may use an inner tight spin before the outer loop.
+// Returns:
+//   - err != nil: length is negative or exceeds maxPayloadLength. Do not
+//     retry. TryClaim never returns UnsupportedMessageLength.
+//   - result > 0: the claim holds. Fill the frame, then call Commit or Abort
+//     with the returned termIndex and frameOffset, not the active term.
+//   - BackPressured or NotConnected: retry after an idle strategy
+//   - AdminAction: retry at once
+//   - Closed or MaxPositionExceeded: stop publishing on this handle
 func (pub *Publication) TryClaim(
 	length int,
-) (termIndex, frameOffset int, position int64, err error) {
+) (
+	termIndex, frameOffset int,
+	result OfferResult,
+	err error,
+) {
 	// Repeats the OfferWithOffset reservation and its read order. A change to
 	// one must change the other.
 	if pub.IsClosed() {
@@ -456,7 +455,7 @@ func (pub *Publication) TryClaim(
 		return 0, 0, AdminAction, nil
 	}
 
-	position = logbuffer.ComputePosition(
+	position := logbuffer.ComputePosition(
 		termID,
 		termOffset,
 		positionBitsToShift,
@@ -495,7 +494,7 @@ func (pub *Publication) TryClaim(
 	frame := termBuf[termOffset : termOffset+logbuffer.DataHeaderLength]
 	pub.headerWriter.WriteHeader(frame, termOffset, dataFrameLength(length), termID)
 
-	return termIndex, termOffset, position, nil
+	return termIndex, termOffset, OfferResult(position), nil
 }
 
 // Commit publishes an in-flight claim on the termIndex partition from TryClaim.
@@ -557,12 +556,12 @@ func (pub *Publication) TermBuffer(termIndex int) atomicbuffer.AtomicBuffer {
 // Closed for defensive parity with other auxiliary int64 accessors.
 func (pub *Publication) Position() int64 {
 	if pub.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	rawTail, err := logbuffer.RawTailVolatile(pub.meta)
 	if err != nil {
-		return Closed
+		return int64(Closed)
 	}
 
 	termID := logbuffer.TermID(rawTail)
@@ -578,11 +577,11 @@ func (pub *Publication) Position() int64 {
 // PositionLimit returns the publication-limit counter or Closed (-4).
 func (pub *Publication) PositionLimit() int64 {
 	if pub.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	if err := publicationCounterValueError(pub, pub.publicationLimit.CounterID()); err != nil {
-		return Closed
+		return int64(Closed)
 	}
 	return pub.publicationLimit.Get()
 }
@@ -592,12 +591,13 @@ func (pub *Publication) IsConnected() bool {
 	return !pub.IsClosed() && logbuffer.IsConnectedVolatile(pub.meta) != 0
 }
 
-// ChannelStatus reads the driver channel-status counter.
-//
-// IPC publications omit the counter; NullCounterID reports ChannelEndpointStatusActive.
+// ChannelStatus reads the driver channel-status counter. An IPC publication
+// has no counter and reports ChannelEndpointStatusActive. A closed
+// publication returns ChannelEndpointStatusNoIDAllocated and an error. Use
+// the status only when the error is nil.
 func (pub *Publication) ChannelStatus() (int64, error) {
 	if pub.IsClosed() {
-		return Closed, errPublicationClosed
+		return ChannelEndpointStatusNoIDAllocated, errPublicationClosed
 	}
 	if pub.channelStatusCounterID == cnc.NullCounterID {
 		return ChannelEndpointStatusActive, nil
@@ -637,7 +637,7 @@ func (pub *Publication) counterValue(counterID int32) (int64, error) {
 // AvailableWindow returns positionLimit - position, or a negative status code.
 func (pub *Publication) AvailableWindow() int64 {
 	if pub.IsClosed() {
-		return Closed
+		return int64(Closed)
 	}
 
 	positionLimit := pub.PositionLimit()
@@ -726,7 +726,7 @@ func (pub *Publication) runOfferPrelude(
 ) (
 	termIndex int,
 	tailOffset int,
-	status int64,
+	status OfferResult,
 ) {
 	limit := pub.publicationLimit.Get()
 
@@ -769,7 +769,7 @@ func (pub *Publication) reserveFragmentedSpan(
 	termOffset int,
 	termID int32,
 	position int64,
-	status int64,
+	status OfferResult,
 ) {
 	termCount := logbuffer.ActiveTermCount(pub.meta)
 	if logbuffer.IndexByTermCount(termCount) != termIndex {
@@ -802,7 +802,7 @@ func (pub *Publication) reserveFragmentedSpan(
 func (pub *Publication) appendFragmentedMessage(
 	payload *offerPayload,
 	supplier ReservedValueSupplier,
-) int64 {
+) OfferResult {
 	// One FAA reserves the full framed span, as in Java
 	// ConcurrentPublication.appendFragmentedMessage. The fragment writes do not
 	// touch the tail counter again.
@@ -859,7 +859,7 @@ func (pub *Publication) appendFragmentedMessage(
 		remaining -= chunk.bytesToWrite
 	}
 
-	return position
+	return OfferResult(position)
 }
 
 func (pub *Publication) handleEndOfLog(
@@ -868,7 +868,7 @@ func (pub *Publication) handleEndOfLog(
 	termID int32,
 	termOffset int,
 	position int64,
-) int64 {
+) OfferResult {
 	if termOffset < termLength {
 		// Term-end padding seeds session/stream and default header fields before the
 		// PAD type commit; PAD-only writes (as in Abort) would omit them.

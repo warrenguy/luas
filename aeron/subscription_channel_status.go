@@ -6,15 +6,18 @@ import (
 	"github.com/warrenguy/luas/aeron/cnc"
 )
 
-var errSubscriptionCountersNil = errors.New("aeron: subscription counters view is nil")
+var (
+	errSubscriptionCountersNil = errors.New("aeron: subscription counters view is nil")
+	errSubscriptionClosed      = errors.New("aeron: subscription is closed")
+)
 
-// ChannelStatus reads the driver receive-channel-status counter.
-//
-// Subscriptions without a channel-status counter report
-// ChannelEndpointStatusActive.
+// ChannelStatus reads the driver receive-channel-status counter. A
+// subscription without the counter reports ChannelEndpointStatusActive. A
+// closed subscription returns ChannelEndpointStatusNoIDAllocated and an
+// error. Use the status only when the error is nil.
 func (subscription *Subscription) ChannelStatus() (int64, error) {
 	if subscription.IsClosed() {
-		return 0, errors.New("aeron: subscription is closed")
+		return ChannelEndpointStatusNoIDAllocated, errSubscriptionClosed
 	}
 
 	return subscription.channelStatusFor(subscription.channelStatusCounterID.Load())

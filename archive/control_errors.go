@@ -25,21 +25,23 @@ func transportTerminatingError(monitor *transportfault.Monitor, client *aeron.Cl
 	return fmt.Errorf("%w: %w", ErrTransportTerminating, cause)
 }
 
-// ControlTerminalError reports a non-retriable control offer result from a retry loop.
+// ControlTerminalError reports a control offer retry that stopped on a result
+// that is not busy.
 type ControlTerminalError struct {
-	Status int64
+	Status aeron.OfferResult
 }
 
 func (err *ControlTerminalError) Error() string {
 	return fmt.Sprintf(
 		"archive: control offer failed: status=%s",
-		aeron.PositionCodeName(err.Status),
+		err.Status.String(),
 	)
 }
 
-// ControlOfferTimeoutError reports control offer retry deadline expiry after retriable codes.
+// ControlOfferTimeoutError reports a control offer retry whose deadline
+// passed after busy codes.
 type ControlOfferTimeoutError struct {
-	Status  int64
+	Status  aeron.OfferResult
 	Timeout time.Duration
 }
 
@@ -47,15 +49,15 @@ func (err *ControlOfferTimeoutError) Error() string {
 	return fmt.Sprintf(
 		"archive: control offer timed out within %s: status=%s",
 		err.Timeout,
-		aeron.PositionCodeName(err.Status),
+		err.Status.String(),
 	)
 }
 
 // ControlOfferAttemptsError reports a control offer retry that reached
-// Config.MessageRetryAttempts. Status holds the last retriable code.
+// Config.MessageRetryAttempts. Status holds the last busy code.
 // Attempts counts the offers made.
 type ControlOfferAttemptsError struct {
-	Status   int64
+	Status   aeron.OfferResult
 	Attempts int
 }
 
@@ -63,7 +65,7 @@ func (err *ControlOfferAttemptsError) Error() string {
 	return fmt.Sprintf(
 		"archive: control offer failed after %d attempts: status=%s",
 		err.Attempts,
-		aeron.PositionCodeName(err.Status),
+		err.Status.String(),
 	)
 }
 

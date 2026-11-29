@@ -22,8 +22,8 @@ func advancedLogPublisher(t *testing.T) (*LogPublisher, int64) {
 	pub, _ := boundLogPublisher(t)
 	pos := pub.AppendMessage(1, 2, 3, []byte("hi"))
 	require.Positive(t, pos)
-	require.Equal(t, pos, pub.Position())
-	return pub, pos
+	require.Equal(t, int64(pos), pub.Position())
+	return pub, int64(pos)
 }
 
 func adapterWithReceivedPosition(t *testing.T) (*LogAdapter, int64) {

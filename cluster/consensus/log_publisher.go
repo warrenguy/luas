@@ -75,7 +75,7 @@ func (p *LogPublisher) scratchFor(total int) []byte {
 //
 // The caller must bind the publication and encode into buf before calling.
 // Retry policy is [aeron.OfferAttempts].
-func (p *LogPublisher) offerEncoded(buf []byte) int64 {
+func (p *LogPublisher) offerEncoded(buf []byte) aeron.OfferResult {
 	return aeron.OfferAttempts(p.publication, buf, aeron.SendAttempts)
 }
 
@@ -96,7 +96,7 @@ func (p *LogPublisher) AppendMessage(
 	clusterSessionID int64,
 	timestamp int64,
 	payload []byte,
-) int64 {
+) aeron.OfferResult {
 	if p == nil || p.publication == nil {
 		return aeron.Closed
 	}
@@ -214,7 +214,7 @@ func (p *LogPublisher) AppendSessionOpen(
 	responseStreamID int32,
 	responseChannel []byte,
 	encodedPrincipal []byte,
-) int64 {
+) aeron.OfferResult {
 	if p == nil || p.publication == nil {
 		return aeron.Closed
 	}

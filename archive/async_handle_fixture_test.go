@@ -414,7 +414,7 @@ func testAsyncHandleTryOffer[H asyncHandle](t *testing.T, kind asyncHandleKind[H
 
 	retriable := []struct {
 		name   string
-		status int64
+		status aeron.OfferResult
 	}{
 		{name: "back_pressured", status: aeron.BackPressured},
 		{name: "admin_action", status: aeron.AdminAction},
@@ -441,7 +441,7 @@ func testAsyncHandleTryOffer[H asyncHandle](t *testing.T, kind asyncHandleKind[H
 
 	terminal := []struct {
 		name   string
-		status int64
+		status aeron.OfferResult
 	}{
 		{name: "closed", status: aeron.Closed},
 		{name: "max_position_exceeded", status: aeron.MaxPositionExceeded},
