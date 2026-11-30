@@ -41,10 +41,6 @@ func withNilCredentialsSupplier(cfg *client.Config) {
 	cfg.CredentialsSupplier = nil
 }
 
-func withNilIdleStrategy(cfg *client.Config) {
-	cfg.IdleStrategy = nil
-}
-
 func validConfig() client.Config {
 	return client.Config{
 		IngressChannel:      "aeron:udp?endpoint=localhost:20110",
@@ -53,7 +49,6 @@ func validConfig() client.Config {
 		IngressRetryTimeout: client.DefaultIngressRetryTimeout,
 		EgressHandler:       &client.EgressHandlers{},
 		CredentialsSupplier: client.NullCredentialsSupplier{},
-		IdleStrategy:        client.NewDefaultIdleStrategy(),
 	}
 }
 
@@ -97,7 +92,7 @@ func TestNormalizeConfig_defaults(t *testing.T) {
 	require.Equal(t, client.DefaultIngressRetryTimeout, cfg.IngressRetryTimeout)
 	require.Equal(t, client.DefaultMessageTimeout, cfg.NewLeaderTimeout)
 	require.IsType(t, client.NullCredentialsSupplier{}, cfg.CredentialsSupplier)
-	require.NotNil(t, cfg.IdleStrategy)
+	require.Nil(t, cfg.NewIdleStrategy)
 	require.NotNil(t, cfg.IngressExclusive)
 	require.True(t, *cfg.IngressExclusive)
 }
@@ -334,12 +329,6 @@ func TestValidateConfig_errors(t *testing.T) {
 			mutate:         withNilCredentialsSupplier,
 			afterNormalize: withNilCredentialsSupplier,
 			wantErr:        "cluster client: CredentialsSupplier is required",
-		},
-		{
-			name:           "nil idle strategy",
-			mutate:         withNilIdleStrategy,
-			afterNormalize: withNilIdleStrategy,
-			wantErr:        "cluster client: IdleStrategy is required",
 		},
 	}
 

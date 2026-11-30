@@ -58,7 +58,6 @@ func validConnectFixtureConfig() Config {
 	return Config{
 		LocalControlChannel: DefaultLocalControlChannel,
 		CredentialsSupplier: NullCredentialsSupplier{},
-		IdleStrategy:        NewDefaultIdleStrategy(),
 		AeronConfig: aeron.Config{
 			NanoClock: func() int64 { return asyncConnectFixtureTimestamp },
 		},

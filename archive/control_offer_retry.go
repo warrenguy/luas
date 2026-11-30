@@ -16,8 +16,8 @@ var (
 
 // ControlOfferConfig holds retry pacing for archive control offer retries.
 type ControlOfferConfig struct {
-	// IdleStrategy paces retriable offers. Nil uses Config.IdleStrategy
-	// when set; if that is also nil, NewDefaultIdleStrategy().
+	// IdleStrategy paces retriable offers. Nil uses the session idle
+	// strategy.
 	IdleStrategy idlestrategy.IdleStrategy
 
 	// NanoClock supplies nanosecond timestamps for deadline checks.
@@ -64,10 +64,7 @@ func controlOfferUntilPositive(
 	}
 	idle := offerCfg.IdleStrategy
 	if idle == nil {
-		idle = cfg.IdleStrategy
-	}
-	if idle == nil {
-		idle = NewDefaultIdleStrategy()
+		idle = cfg.sessionIdleStrategy()
 	}
 	clock := offerCfg.NanoClock
 	if clock == nil {

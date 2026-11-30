@@ -99,7 +99,7 @@ type IngressClaim struct {
 	publication      IngressPublication
 }
 
-// NewAeronCluster constructs a session from a successful ConnectResult.
+// NewAeronCluster builds a session from a ConnectResult.
 //
 // Runs result.Config.Normalize().Validate(), which requires a non-nil
 // EgressHandler. Rejects a nil result, nil required handles, closed ingress or
@@ -107,6 +107,9 @@ type IngressClaim struct {
 //
 // Ownership: moves the transport handles from ConnectResult into AeronCluster.
 // After success the session owns them. Do not Close them separately.
+//
+// For a result that AsyncConnect.Poll did not build, NewAeronCluster builds a
+// session idle strategy from NewIdleStrategy. It rejects a nil strategy.
 func NewAeronCluster(result *ConnectResult) (*AeronCluster, error) {
 	if result == nil {
 		return nil, errors.New("cluster client: nil connect result")
@@ -163,6 +166,14 @@ func NewAeronCluster(result *ConnectResult) (*AeronCluster, error) {
 		return nil, errors.New("cluster client: control frame wire length unavailable")
 	}
 	controlScratchLen := max(closeWireLen, keepAliveWireLen, adminWireLen)
+
+	cfg.idleStrategy = result.idleStrategy
+	if cfg.idleStrategy == nil {
+		cfg, err = cfg.bindIdleStrategy()
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	nanoClock := resolveNanoClock(cfg.AeronConfig.NanoClock)
 

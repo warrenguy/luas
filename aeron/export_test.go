@@ -1237,8 +1237,8 @@ func (client *Client) SetClientCloseLingerDurationForTest(duration time.Duration
 	client.clientCloseLinger = duration
 }
 
-func ConductorIdleStrategyForTest(cfg Config) idlestrategy.IdleStrategy {
-	return resolveConductorIdleStrategy(cfg)
+func NewConductorIdleStrategyForTest(cfg Config) (idlestrategy.IdleStrategy, error) {
+	return newConductorIdleStrategy(cfg)
 }
 
 func WaitForDriverHeartbeatForTest(

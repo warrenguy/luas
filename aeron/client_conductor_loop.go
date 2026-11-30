@@ -1,24 +1,38 @@
 package aeron
 
-import "github.com/warrenguy/luas/idlestrategy"
+import (
+	"errors"
 
-func resolveConductorIdleStrategy(cfg Config) idlestrategy.IdleStrategy {
-	if cfg.ConductorIdleStrategy != nil {
-		return cfg.ConductorIdleStrategy
+	"github.com/warrenguy/luas/idlestrategy"
+)
+
+// newConductorIdleStrategy builds the conductor strategy for one client. It
+// returns nil in invoker mode.
+func newConductorIdleStrategy(cfg Config) (idlestrategy.IdleStrategy, error) {
+	switch {
+	case cfg.UseConductorInvoker:
+		return nil, nil
+	case cfg.NewConductorIdleStrategy == nil:
+		return idlestrategy.NewSleepingMillis(cfg.IdleSleepDuration), nil
 	}
-	return idlestrategy.NewSleepingMillis(cfg.IdleSleepDuration)
+
+	strategy := cfg.NewConductorIdleStrategy()
+	if strategy == nil {
+		return nil, errors.New("aeron: NewConductorIdleStrategy returned nil")
+	}
+	return strategy, nil
 }
 
-// startConductorLoop starts the conductor goroutine unless
-// UseConductorInvoker is set.
-func (client *Client) startConductorLoop(cfg Config) {
-	if cfg.UseConductorInvoker {
+// startConductorLoop starts the conductor goroutine on strategy. A nil
+// strategy selects invoker mode and does not start the goroutine.
+func (client *Client) startConductorLoop(strategy idlestrategy.IdleStrategy) {
+	if strategy == nil {
 		return
 	}
 
 	client.conductorLoopDone = make(chan struct{})
 
-	go client.runConductorLoop(resolveConductorIdleStrategy(cfg))
+	go client.runConductorLoop(strategy)
 }
 
 // runConductorLoop calls DoWork and then Idle until Close or termination.

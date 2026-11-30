@@ -100,6 +100,48 @@ func awaitConductorLoopExit(tb testing.TB, client *Client) {
 	}
 }
 
+type countingIdleStrategy struct {
+	idles atomic.Int64
+}
+
+func (strategy *countingIdleStrategy) Idle(int) {
+	strategy.idles.Add(1)
+	time.Sleep(time.Microsecond)
+}
+
+func (*countingIdleStrategy) Reset() {}
+
+// TestClient_backgroundConductor_ownIdleStrategyPerClient asserts that each
+// client from one Config idles its conductor loop on its own strategy.
+func TestClient_backgroundConductor_ownIdleStrategyPerClient(t *testing.T) {
+	var built []*countingIdleStrategy
+	cfg := Config{
+		NewConductorIdleStrategy: func() idlestrategy.IdleStrategy {
+			strategy := &countingIdleStrategy{}
+			built = append(built, strategy)
+			return strategy
+		},
+	}
+
+	for range 2 {
+		strategy, err := newConductorIdleStrategy(cfg)
+		require.NoError(t, err)
+
+		client := NewClientForTest(nil, func() int64 { return 0 })
+		client.startConductorLoop(strategy)
+		t.Cleanup(func() { require.NoError(t, client.Close()) })
+	}
+
+	require.Len(t, built, 2)
+	require.NotSame(t, built[0], built[1])
+
+	for _, strategy := range built {
+		require.Eventually(t, func() bool {
+			return strategy.idles.Load() > 0
+		}, time.Second, time.Millisecond)
+	}
+}
+
 func TestClient_backgroundConductor_exitsOnTermination(t *testing.T) {
 	client, nano := newBackgroundConductorClient(t, nil)
 	startNanosecondConductor(t, client)

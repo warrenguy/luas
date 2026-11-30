@@ -442,7 +442,7 @@ func TestIngressOfferUntilPositive_usesConfigIdleStrategy(t *testing.T) {
 	idle := &recordingIdleStrategy{}
 	var seqPub *sequentialOfferResultIngressPublication
 	ac := newAeronClusterFromConnectFixture(t, func(result *ConnectResult) {
-		result.Config.IdleStrategy = idle
+		result.idleStrategy = idle
 		seqPub = withSequentialOfferResultIngress(
 			t,
 			result,

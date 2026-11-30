@@ -6,6 +6,7 @@ import (
 
 	"github.com/warrenguy/luas/aeron"
 	"github.com/warrenguy/luas/archive/codecs"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 // TryMatchControlResponse reports whether poller already holds a ControlResponse
@@ -59,9 +60,8 @@ func tryMatchControlResponseDiscardStale(
 // Behaviour:
 //   - The await calls DoWork on aeronClient only when
 //     aeronClient.HasConductorInvoker reports true.
-//   - cfg.IdleStrategy paces empty polls.
-//   - The await resets cfg.IdleStrategy on every exit path.
-//   - Nil cfg.IdleStrategy uses NewDefaultIdleStrategy.
+//   - idle paces empty polls. Nil uses NewDefaultIdleStrategy.
+//   - The await resets idle on every exit path.
 //
 // Waits up to Config.ControlResponseTimeout, or until ctx.Deadline() when that
 // is earlier.
@@ -78,6 +78,7 @@ func AwaitControlResponse(
 	ctx context.Context,
 	aeronClient *aeron.Client,
 	cfg Config,
+	idle idlestrategy.IdleStrategy,
 	pollFn func() int,
 	poller *ControlResponsePoller,
 	controlSessionID int64,
@@ -86,7 +87,7 @@ func AwaitControlResponse(
 	return awaitControlResponse(
 		ctx,
 		aeronClient,
-		cfg,
+		cfg.withIdleStrategy(idle),
 		pollFn,
 		awaitChecks{},
 		poller,
@@ -195,8 +196,7 @@ func checkTransportFault(
 	return nil
 }
 
-// runControlAwaitLoop requires a normalized cfg. It does not replace a nil
-// IdleStrategy.
+// runControlAwaitLoop requires a normalized cfg.
 //
 // Exit order per iteration:
 //  1. ctx is done
@@ -221,7 +221,7 @@ func runControlAwaitLoop(
 		return errNilControlAeronClient
 	}
 	clock := resolveNanoClock(cfg.AeronConfig.NanoClock)
-	idle := cfg.IdleStrategy
+	idle := cfg.sessionIdleStrategy()
 	defer idle.Reset()
 
 	startNs := clock()

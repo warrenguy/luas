@@ -20,7 +20,7 @@ import (
 // an invoker client, the caller calls DoWork between idle steps, during
 // AsyncConnect.Poll and after connect.
 //
-// There is no AgentInvoker field.
+// Config does not have an AgentInvoker field.
 type Config struct {
 	// ControlRequestChannel is the archive control request URI.
 	//
@@ -79,8 +79,7 @@ type Config struct {
 	//   - A nil ErrorHandler drops errors that leave the owned client running.
 	//   - A fault that terminates the owned client closes the session on the
 	//     next poll or blocking call. Client.TransportFault returns the cause.
-	//   - Every owned client shares the ConductorIdleStrategy instance. Leave
-	//     it nil when the Config opens more than one session.
+	//   - Connect calls NewConductorIdleStrategy once for each owned client.
 	AeronConfig aeron.Config
 
 	CredentialsSupplier CredentialsSupplier
@@ -101,7 +100,23 @@ type Config struct {
 	// archive-client at connect.
 	ClientName string
 
-	IdleStrategy idlestrategy.IdleStrategy
+	// NewIdleStrategy builds the strategy that paces connect, control offer
+	// retries, and control response awaits for a session.
+	//
+	// Behaviour:
+	//   - NewAsyncConnect, and so Connect, runs NewIdleStrategy once for each
+	//     session. The session keeps the result until Close.
+	//   - Return a new strategy on each call. Idle calls on one strategy must
+	//     not run concurrently.
+	//   - Nil makes NewAsyncConnect use a new NewDefaultIdleStrategy for each
+	//     session.
+	//   - NewAsyncConnect rejects a nil result. NewClient uses
+	//     NewDefaultIdleStrategy instead.
+	NewIdleStrategy func() idlestrategy.IdleStrategy
+
+	// idleStrategy is the session strategy. NewAsyncConnect or NewClient
+	// stores it.
+	idleStrategy idlestrategy.IdleStrategy
 
 	remoteControlExplicit bool
 
@@ -120,8 +135,8 @@ func (cfg Config) WithRemoteControl() Config {
 	return cfg
 }
 
-// Normalize applies archive defaults. Zero duration and stream ID fields mean
-// apply default. Idempotent.
+// Normalize applies archive defaults. A zero duration or stream ID field
+// takes its default. Idempotent.
 func (cfg Config) Normalize() Config {
 	if !cfg.remoteControlExplicit && cfg.LocalControlChannel == "" {
 		cfg.LocalControlChannel = DefaultLocalControlChannel
@@ -143,10 +158,6 @@ func (cfg Config) Normalize() Config {
 
 	if cfg.CredentialsSupplier == nil {
 		cfg.CredentialsSupplier = NullCredentialsSupplier{}
-	}
-
-	if cfg.IdleStrategy == nil {
-		cfg.IdleStrategy = NewDefaultIdleStrategy()
 	}
 
 	cfg.AeronConfig.AeronDir = cmp.Or(cfg.AeronConfig.AeronDir, cfg.AeronDir)

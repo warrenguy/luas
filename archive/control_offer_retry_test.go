@@ -602,7 +602,7 @@ func TestControlOfferUntilPositive_sessionConfigFallback(t *testing.T) {
 		Config{
 			ControlOfferRetryTimeout: timeout,
 			MessageRetryAttempts:     5,
-			IdleStrategy:             sessionIdle,
+			idleStrategy:             sessionIdle,
 			AeronConfig: aeron.Config{
 				NanoClock: func() int64 { return nowNs.Load() },
 			},
@@ -612,8 +612,41 @@ func TestControlOfferUntilPositive_sessionConfigFallback(t *testing.T) {
 	)
 	requireControlTimeout(t, err, aeron.BackPressured, timeout)
 	require.Equal(t, 4, offerCalls, "empty cfg deadline runs on session AeronConfig.NanoClock")
-	require.Equal(t, 4, sessionIdle.totalIdleCalls, "empty cfg paces via session Config.IdleStrategy")
+	require.Equal(t, 4, sessionIdle.totalIdleCalls, "empty cfg paces via the session idle strategy")
 	require.Equal(t, 1, sessionIdle.resetCalls)
+}
+
+func TestControlOfferUntilPositive_configWithoutSessionUsesDefault(t *testing.T) {
+	const timeout = time.Millisecond
+	harness, nowNs := controlOfferRetryHarnessWithNanoClock(t, 7_000_000_000)
+	stepNs := timeout.Nanoseconds() / 4
+	offerFn := func() aeron.OfferResult {
+		nowNs.Add(stepNs)
+		return aeron.BackPressured
+	}
+
+	factoryCalls := 0
+	cfg := Config{
+		ControlOfferRetryTimeout: timeout,
+		MessageRetryAttempts:     5,
+		NewIdleStrategy: func() idlestrategy.IdleStrategy {
+			factoryCalls++
+			return &recordingControlIdleStrategy{}
+		},
+		AeronConfig: aeron.Config{
+			NanoClock: func() int64 { return nowNs.Load() },
+		},
+	}
+
+	_, err := controlOfferUntilPositive(
+		t.Context(),
+		harness.Client,
+		cfg,
+		ControlOfferConfig{},
+		offerFn,
+	)
+	requireControlTimeout(t, err, aeron.BackPressured, timeout)
+	require.Zero(t, factoryCalls, "only a session calls NewIdleStrategy")
 }
 
 func TestControlOfferUntilPositive_terminalAfterRetriableRetry(t *testing.T) {
@@ -848,8 +881,11 @@ func TestClient_Config_nilReceiver(t *testing.T) {
 }
 
 func TestClient_Config_returnsSessionConfig(t *testing.T) {
-	want := Config{ControlOfferRetryTimeout: 3 * time.Second}.Normalize()
-	client := newClient(&ConnectResult{Config: want})
+	want := Config{
+		ControlOfferRetryTimeout: 3 * time.Second,
+		idleStrategy:             idlestrategy.NoOp,
+	}.Normalize()
+	client := newClient(&ConnectResult{Config: want, idleStrategy: idlestrategy.NoOp})
 	require.Equal(t, want, client.Config())
 }
 
@@ -873,10 +909,9 @@ func TestClient_ControlOfferUntilPositive_emptyCfgUsesSessionIdle(t *testing.T) 
 	sessionIdle := &recordingControlIdleStrategy{}
 	harness, seqPub := controlOfferRetryHarnessWithSequentialOffers(t, aeron.BackPressured, 100)
 	archive := newClient(&ConnectResult{
-		Aeron: harness.Client,
-		Config: Config{
-			IdleStrategy: sessionIdle,
-		}.Normalize(),
+		Aeron:        harness.Client,
+		Config:       Config{}.Normalize(),
+		idleStrategy: sessionIdle,
 	})
 
 	pos, err := archive.ControlOfferUntilPositive(
@@ -886,7 +921,7 @@ func TestClient_ControlOfferUntilPositive_emptyCfgUsesSessionIdle(t *testing.T) 
 	)
 	require.NoError(t, err)
 	require.Positive(t, pos)
-	require.Equal(t, 1, sessionIdle.totalIdleCalls, "empty cfg inherits session IdleStrategy")
+	require.Equal(t, 1, sessionIdle.totalIdleCalls, "empty cfg inherits the session idle strategy")
 	require.Equal(t, 1, sessionIdle.resetCalls)
 }
 

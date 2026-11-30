@@ -17,7 +17,7 @@ import (
 // an invoker client, the caller calls DoWork between idle steps, during
 // AsyncConnect.Poll and in the session duty cycle.
 //
-// There is no AgentInvoker field.
+// Config does not have an AgentInvoker field.
 type Config struct {
 	// IngressChannel is required for cluster connect.
 	IngressChannel string
@@ -53,8 +53,7 @@ type Config struct {
 	//   - A nil ErrorHandler drops errors that leave the owned client running.
 	//   - A fault that terminates the owned client closes the session on the
 	//     next PollEgress. AeronCluster.TransportFault returns the cause.
-	//   - Every owned client shares the ConductorIdleStrategy instance. Leave
-	//     it nil when the Config opens more than one session.
+	//   - Connect calls NewConductorIdleStrategy once for each owned client.
 	AeronConfig aeron.Config
 
 	// IngressExclusive nil means true (Java isIngressExclusive default).
@@ -69,16 +68,29 @@ type Config struct {
 	EgressHandler           EgressHandler
 	ControlledEgressHandler ControlledEgressHandler
 
-	// IdleStrategy paces connect, SpinOnce, and ingress retry. Use one instance
-	// across the session lifetime; Connect resets it on exit before the duty cycle.
-	IdleStrategy idlestrategy.IdleStrategy
+	// NewIdleStrategy builds the strategy that paces connect, SpinOnce, and
+	// ingress retry.
+	//
+	// Behaviour:
+	//   - NewAsyncConnect, and so Connect, runs NewIdleStrategy once for each
+	//     session. The session keeps the result until Close.
+	//   - Return a new strategy on each call. Idle calls on one strategy must
+	//     not run concurrently.
+	//   - Nil makes NewAsyncConnect use a new NewDefaultIdleStrategy for each
+	//     session.
+	//   - NewAsyncConnect rejects a nil result.
+	NewIdleStrategy func() idlestrategy.IdleStrategy
+
+	// idleStrategy is the session strategy. NewAsyncConnect or
+	// NewAeronCluster stores it.
+	idleStrategy idlestrategy.IdleStrategy
 
 	// DirectAssemblers mirrors Java isDirectAssemblers; passed to EgressAdapter reassembly.
 	DirectAssemblers bool
 }
 
-// Normalize applies cluster client defaults. Zero duration and stream ID fields mean
-// apply default. Idempotent.
+// Normalize applies cluster client defaults. A zero duration or stream ID
+// field takes its default. Idempotent.
 func (cfg Config) Normalize() Config {
 	cfg.IngressStreamID = cmp.Or(cfg.IngressStreamID, DefaultIngressStreamID)
 	cfg.EgressStreamID = cmp.Or(cfg.EgressStreamID, DefaultEgressStreamID)
@@ -89,10 +101,6 @@ func (cfg Config) Normalize() Config {
 
 	if cfg.CredentialsSupplier == nil {
 		cfg.CredentialsSupplier = NullCredentialsSupplier{}
-	}
-
-	if cfg.IdleStrategy == nil {
-		cfg.IdleStrategy = NewDefaultIdleStrategy()
 	}
 
 	if cfg.IngressExclusive == nil {
@@ -156,9 +164,6 @@ func (cfg Config) validateConfig(requireEgressHandler bool) error {
 	}
 	if cfg.CredentialsSupplier == nil {
 		return errors.New("cluster client: CredentialsSupplier is required")
-	}
-	if cfg.IdleStrategy == nil {
-		return errors.New("cluster client: IdleStrategy is required")
 	}
 	return nil
 }

@@ -46,11 +46,10 @@ func (err *IngressTimeoutError) Error() string {
 
 // IngressOfferConfig holds retry pacing for IngressOfferUntilPositive.
 type IngressOfferConfig struct {
-	// IdleStrategy paces BackPressured retries. Nil uses session.Config().IdleStrategy
-	// when set; if that is also nil, NewDefaultIdleStrategy(). Requires a non-nil
-	// session. Use one instance across connect, SpinOnce, and ingress retry.
-	// idle.Reset() runs on all exit paths so a shared strategy is not left in PARKING.
-	// For fixed-sleep pacing, pass idlestrategy.NewSleeping(d).
+	// IdleStrategy paces BackPressured retries. Nil uses the session idle
+	// strategy. Requires a non-nil session. The retry resets the strategy on
+	// every exit path, so it does not stay in PARKING. For fixed-sleep pacing,
+	// pass idlestrategy.NewSleeping(d).
 	IdleStrategy idlestrategy.IdleStrategy
 
 	// NanoClock supplies nanosecond timestamps for deadline checks.
@@ -67,10 +66,7 @@ func ingressOfferIdleStrategy(
 	if cfg.IdleStrategy != nil {
 		return cfg.IdleStrategy
 	}
-	if idle := session.cfg.IdleStrategy; idle != nil {
-		return idle
-	}
-	return NewDefaultIdleStrategy()
+	return session.cfg.idleStrategy
 }
 
 func ingressOfferUntilPositive(
@@ -135,7 +131,7 @@ func ingressOfferUntilPositive(
 //   - Before each offerFn call, calls session.Aeron().DoWork() when the client
 //     has a conductor invoker.
 //   - After a busy code, calls PollEgress. On BackPressured, calls DoWork
-//     again under the same condition, then calls cfg.IdleStrategy.Idle(0).
+//     again under the same condition, then idles once on the retry strategy.
 //     AdminAction retries at once without pacing, as Publication offer does.
 //   - Stops on any code that is not busy. This includes a session-guard
 //     NotConnected after PollEgress advances recovery or egress teardown.

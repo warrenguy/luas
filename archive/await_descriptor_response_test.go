@@ -11,6 +11,7 @@ func TestAwaitListRecording_nilDescriptorPollerReturnsError(t *testing.T) {
 		t.Context(),
 		nil,
 		Config{},
+		nil,
 		func() int { return 0 },
 		nil,
 	)

@@ -765,16 +765,17 @@ func NewStartedBackgroundClientForTest(tb testing.TB) *Client {
 
 // StartBackgroundConductorForTest starts the conductor loop on a fixture
 // client. A nil strategy sleeps for the client idle sleep duration. A call
-// after the loop started does nothing.
+// after the loop starts does not start a second loop.
 func StartBackgroundConductorForTest(client *Client, strategy idlestrategy.IdleStrategy) {
 	if client == nil || client.conductorLoopDone != nil {
 		return
 	}
 
-	client.startConductorLoop(Config{
-		ConductorIdleStrategy: strategy,
-		IdleSleepDuration:     client.idleSleepDuration,
-	})
+	if strategy == nil {
+		strategy = idlestrategy.NewSleepingMillis(client.idleSleepDuration)
+	}
+
+	client.startConductorLoop(strategy)
 }
 
 // ConductorLoopDoneForTest returns the channel the conductor loop closes

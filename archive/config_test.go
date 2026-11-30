@@ -15,7 +15,6 @@ func validConfig(aeronDir string) archive.Config {
 	return archive.Config{
 		AeronDir:            aeronDir,
 		CredentialsSupplier: archive.NullCredentialsSupplier{},
-		IdleStrategy:        archive.NewDefaultIdleStrategy(),
 	}
 }
 
@@ -64,7 +63,7 @@ func TestNormalizeConfig_defaultsIpc(t *testing.T) {
 	require.Equal(t, archive.DefaultMessageRetryAttempts, cfg.MessageRetryAttempts)
 	require.Equal(t, "archive-client", cfg.ClientName)
 	require.IsType(t, archive.NullCredentialsSupplier{}, cfg.CredentialsSupplier)
-	require.NotNil(t, cfg.IdleStrategy)
+	require.Nil(t, cfg.NewIdleStrategy)
 }
 
 func TestNormalizeConfig_withRemoteControl(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/warrenguy/luas/aeron/conductor"
 	"github.com/warrenguy/luas/atomicbuffer"
 	"github.com/warrenguy/luas/cluster/codecs/clusterwire"
+	"github.com/warrenguy/luas/idlestrategy"
 )
 
 // connectTestHarnessDriver registers an await-loop step observer that completes pending
@@ -119,6 +120,71 @@ func requireAsyncConnectClosedAfterConnectFailure(t *testing.T, ac *AsyncConnect
 	require.EqualError(t, pollErr, "cluster client: async connect closed")
 }
 
+// TestNewAsyncConnect_ownIdleStrategyPerSession asserts that each session
+// gets its own strategy, also when the second session reuses the first
+// session's bound Config. A nil NewIdleStrategy gives each session a new
+// default.
+func TestNewAsyncConnect_ownIdleStrategyPerSession(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		factorySet bool
+	}{
+		{name: "factory", factorySet: true},
+		{name: "nil factory", factorySet: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var built []idlestrategy.IdleStrategy
+			_, first := setupAsyncConnectWithConfig(t, func(cfg Config) Config {
+				cfg.NewIdleStrategy = nil
+				if tc.factorySet {
+					cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy {
+						idle := &recordingIdleStrategy{}
+						built = append(built, idle)
+						return idle
+					}
+				}
+				return cfg
+			})
+			t.Cleanup(func() { _ = first.Close() })
+
+			_, second := setupAsyncConnectWithConfig(t, func(cfg Config) Config {
+				reused := first.cfg
+				reused.Aeron = cfg.Aeron
+				return reused
+			})
+			t.Cleanup(func() { _ = second.Close() })
+
+			require.NotNil(t, first.cfg.idleStrategy)
+			require.NotNil(t, second.cfg.idleStrategy)
+			require.NotSame(t, first.cfg.idleStrategy, second.cfg.idleStrategy)
+
+			if tc.factorySet {
+				require.Len(t, built, 2)
+				require.Same(t, built[0], first.cfg.idleStrategy)
+				require.Same(t, built[1], second.cfg.idleStrategy)
+			}
+		})
+	}
+}
+
+func TestNewAsyncConnect_rejectsNilIdleStrategy(t *testing.T) {
+	t.Parallel()
+
+	harness := aeron.NewAsyncConnectTestHarness(t)
+	cfg := baseAsyncConnectConfig(harness.Client, "")
+	cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy { return nil }
+
+	ac, err := NewAsyncConnect(t.Context(), cfg)
+	require.Nil(t, ac)
+	require.EqualError(t, err, "cluster client: NewIdleStrategy returned nil")
+}
+
 func TestAwaitClusterConnect_idleStrategyPacing(t *testing.T) {
 	t.Parallel()
 
@@ -128,7 +194,7 @@ func TestAwaitClusterConnect_idleStrategyPacing(t *testing.T) {
 		idle := &recordingIdleStrategy{}
 		harness, ac := setupAsyncConnectWithConfig(t, func(cfg Config) Config {
 			cfg = connectConfigForTest(cfg.Aeron, "")
-			cfg.IdleStrategy = idle
+			cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy { return idle }
 			return cfg
 		})
 		t.Cleanup(func() { _ = ac.Close() })
@@ -156,7 +222,7 @@ func TestAwaitClusterConnect_idleStrategyPacing(t *testing.T) {
 		idle := &recordingIdleStrategy{}
 		harness, ac := setupAsyncConnectWithConfig(t, func(cfg Config) Config {
 			cfg = connectConfigForTest(cfg.Aeron, "")
-			cfg.IdleStrategy = idle
+			cfg.NewIdleStrategy = func() idlestrategy.IdleStrategy { return idle }
 			return cfg
 		})
 		t.Cleanup(func() { _ = ac.Close() })

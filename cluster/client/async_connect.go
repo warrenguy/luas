@@ -101,22 +101,21 @@ type AsyncConnect struct {
 	closed bool
 }
 
-// NewAsyncConnect validates configuration, concludes cluster config, and starts
-// the connect state machine at CREATE_EGRESS_SUBSCRIPTION.
+// NewAsyncConnect validates and concludes cfg. It then starts the connect
+// state machine at CREATE_EGRESS_SUBSCRIPTION.
 //
-// Pass a raw Config; NewAsyncConnect normalizes internally and must see
-// zero fields for default detection. newLeaderExplicit is captured before
-// Normalize; callers must not pre-normalize cfg or explicit NewLeaderTimeout
-// detection will be wrong.
+// Pass a raw Config. NewAsyncConnect normalizes it and reads zero fields to
+// detect defaults. It records an explicit NewLeaderTimeout before Normalize.
+// A normalized cfg hides that choice.
 //
-// ctx bounds owned transport attach only (aeron.Connect wait for CNC ready and
-// driver heartbeat). Prefer Connect for a blocking handshake with cancel support.
-// Poll does not accept context cancellation; use the manual loop only when
-// stepping between Poll calls. If that loop must be cancellable, check
-// cancelCtx.Err() between Poll calls and call Close on cancel. After each
-// in-progress Poll, pace with cfg.IdleStrategy.Idle(0) and call
-// IdleStrategy.Reset when the loop exits. Call Close to abort connect and release
-// partial resources. ctx is not retained on AsyncConnect.
+// ctx bounds only the owned transport attach: the aeron.Connect wait for CnC
+// ready and driver heartbeat. AsyncConnect does not keep ctx. Connect runs a
+// blocking handshake that honours ctx. A manual Poll loop must do the
+// following:
+//   - Check ctx.Err() between Poll calls. Call Close on cancel.
+//   - Pace each in-progress Poll with an idle strategy. Reset it when the
+//     loop exits.
+//   - Call Close to abort connect and release partial resources.
 func NewAsyncConnect(
 	ctx context.Context,
 	cfg Config,
@@ -126,6 +125,12 @@ func NewAsyncConnect(
 	if err := cfg.ValidateForConnect(); err != nil {
 		return nil, err
 	}
+
+	cfg, err := cfg.bindIdleStrategy()
+	if err != nil {
+		return nil, err
+	}
+
 	concluded, client, owns, monitor, err := concludeConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -683,6 +688,7 @@ func (ac *AsyncConnect) concludeConnect() (*ConnectResult, error) {
 		OwnsAeronClient:          ac.ownsAeronClient,
 		Config:                   cfg,
 		transportFault:           ac.transportFault,
+		idleStrategy:             cfg.idleStrategy,
 	}
 	return result, nil
 }

@@ -33,5 +33,5 @@ func TestClusterConfig_connectReadyContract(t *testing.T) {
 	require.Zero(t, cfg.NewLeaderTimeout, "must not pre-normalize before Connect")
 	require.Zero(t, cfg.MessageTimeout)
 	require.Zero(t, cfg.IngressStreamID)
-	require.Nil(t, cfg.IdleStrategy)
+	require.Nil(t, cfg.NewIdleStrategy)
 }
